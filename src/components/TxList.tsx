@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { accountLabel, categoryLabel, type AccountsData } from '../data/useData';
 import { tradeTitle } from '../data/useInvestments';
+import { isUncounted } from '../domain/budget';
 import type { AccountTradeRow } from '../domain/settlement';
 import { tradeCashFlow } from '../domain/trades';
 import { weekdayLabel } from '../format';
@@ -102,6 +103,8 @@ export default function TxList({
     const from = data.accountById.get(t.accountId);
     const to = t.toAccountId ? data.accountById.get(t.toAccountId) : undefined;
     const fromCur = from?.currency ?? 'TWD';
+    // 代墊、借款等不計入收支的小類：不是從某個帳戶的角度看時（收支統計頁），和轉帳一樣用中性顯示
+    if (!perspective && isUncounted(t, data.catById)) return { value: t.amount, currency: fromCur, neutral: true };
     if (t.type === 'income') return { value: t.amount, currency: fromCur };
     if (t.type === 'expense' || t.type === 'debtPayment') return { value: -t.amount, currency: fromCur };
     // 轉帳：不是從某個帳戶的角度看時（收支統計頁），錢只是換位置，不算正也不算負；手續費另外寫在說明裡

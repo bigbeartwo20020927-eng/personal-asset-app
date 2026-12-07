@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveCo
 import TxList from '../../components/TxList';
 import { Empty, Money, MonthNav, Tabs } from '../../components/ui';
 import { useAccountsData } from '../../data/useData';
+import { isUncounted, outstandingAdvances } from '../../domain/budget';
 import { monthOf, today } from '../../domain/dates';
 import { fmt } from '../../format';
 import type { CategoryKind, Transaction } from '../../types';
@@ -21,20 +22,22 @@ export default function StatsTab() {
 
   const twd = useMemo(() => new Set(data.accounts.filter((a) => a.currency === 'TWD').map((a) => a.id)), [data.accounts]);
   const isTwd = (t: Transaction) => twd.has(t.accountId);
+  /** 算進收支的紀錄：新台幣帳戶，而且不是代墊、借款等不計入收支的小類 */
+  const counts = (t: Transaction) => isTwd(t) && !isUncounted(t, data.catById);
 
   const monthTxs = useMemo(() => data.transactions.filter((t) => monthOf(t.date) === month), [data.transactions, month]);
-  const income = monthTxs.filter((t) => t.type === 'income' && isTwd(t)).reduce((s, t) => s + t.amount, 0);
+  const income = monthTxs.filter((t) => t.type === 'income' && counts(t)).reduce((s, t) => s + t.amount, 0);
   // 轉帳手續費由轉出帳戶負擔，算進支出
   const feeOf = (t: Transaction) => (t.type === 'transfer' && isTwd(t) ? (t.fee ?? 0) : 0);
   const monthFees = monthTxs.reduce((s, t) => s + feeOf(t), 0);
-  const expense = monthTxs.filter((t) => t.type === 'expense' && isTwd(t)).reduce((s, t) => s + t.amount, 0) + monthFees;
+  const expense = monthTxs.filter((t) => t.type === 'expense' && counts(t)).reduce((s, t) => s + t.amount, 0) + monthFees;
 
   // 依大類加總；點大類後展開成小類
   const pie = useMemo(() => {
     const byParent = new Map<string, number>();
     const byChild = new Map<string, number>();
     for (const t of monthTxs) {
-      if (t.type !== kind || !t.categoryId || !isTwd(t)) continue;
+      if (t.type !== kind || !t.categoryId || !counts(t)) continue;
       const c = data.catById.get(t.categoryId);
       const parent = c?.parentId ?? t.categoryId;
       byParent.set(parent, (byParent.get(parent) ?? 0) + t.amount);
@@ -52,6 +55,9 @@ export default function StatsTab() {
     return { parents, children };
   }, [monthTxs, kind, data.catById, twd, monthFees]);
 
+  // 代墊未收回（全部期間）
+  const advances = useMemo(() => outstandingAdvances(data.transactions.filter(isTwd), data.categories), [data.transactions, data.categories, twd]);
+
   const slices = drill ? pie.children(drill) : pie.parents;
   const sliceTotal = slices.reduce((s, x) => s + x.value, 0);
 
@@ -65,7 +71,7 @@ export default function StatsTab() {
     }
     const idx = new Map(out.map((o, i) => [o.month, i]));
     for (const t of data.transactions) {
-      if (!isTwd(t)) continue;
+      if (!counts(t)) continue;
       const i = idx.get(monthOf(t.date));
       if (i === undefined) continue;
       if (t.type === 'income') out[i].收入 += t.amount;
@@ -73,13 +79,13 @@ export default function StatsTab() {
       else out[i].支出 += feeOf(t);
     }
     return out;
-  }, [data.transactions, month, twd]);
+  }, [data.transactions, data.catById, month, twd]);
 
   // 標籤統計（全部期間）
   const tagStats = useMemo(() => {
     const m = new Map<string, { expense: number; income: number; count: number }>();
     for (const t of data.transactions) {
-      if (!isTwd(t) || (t.type !== 'expense' && t.type !== 'income')) continue;
+      if (!counts(t) || (t.type !== 'expense' && t.type !== 'income')) continue;
       for (const g of t.tags) {
         const s = m.get(g) ?? { expense: 0, income: 0, count: 0 };
         s[t.type] += t.amount;
@@ -88,7 +94,7 @@ export default function StatsTab() {
       }
     }
     return [...m.entries()].sort((a, b) => b[1].expense - a[1].expense);
-  }, [data.transactions, twd]);
+  }, [data.transactions, data.catById, twd]);
 
   return (
     <div className="space-y-4">
@@ -116,8 +122,31 @@ export default function StatsTab() {
             <Money value={income - expense} colored className="font-semibold" />
           </div>
         </div>
-        <p className="mt-2 text-center text-xs text-slate-400">只統計新台幣帳戶</p>
+        <p className="mt-2 text-center text-xs text-slate-400">只統計新台幣帳戶；代墊、借款等「不計入收支」的分類不算</p>
       </div>
+
+      {(Math.abs(advances.total) > 1e-9 || advances.byTag.length > 0) && (
+        <div className="card">
+          <div className="mb-1 flex items-center justify-between">
+            <h2 className="font-semibold">代墊未收回</h2>
+            <Money value={advances.total} className="font-semibold" />
+          </div>
+          <p className="mb-2 text-xs text-slate-400">全部期間「代墊」減掉「代墊還款」。代墊時加上對方的標籤，就能分人顯示。</p>
+          {advances.byTag.length > 0 && (
+            <div className="divide-y divide-slate-100 text-sm">
+              {advances.byTag.map(({ tag, amount }) => (
+                <div key={tag} className="flex justify-between py-1.5">
+                  <span className={tag ? 'text-teal-700' : 'text-slate-500'}>{tag ? `#${tag}` : '沒有標籤'}</span>
+                  <span>
+                    <Money value={amount} />
+                    {amount < 0 && <span className="ml-1 text-xs text-slate-400">（多收）</span>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="card">
         <div className="mb-3 flex items-center justify-between gap-2">

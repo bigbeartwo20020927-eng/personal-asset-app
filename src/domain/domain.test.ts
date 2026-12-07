@@ -7,7 +7,7 @@ import { valuePosition } from './valuation';
 import { settledRows, settlementSummary } from './settlement';
 import { cumulativeSeries, sampleDates } from './series';
 import { balanceAt, buildLedger, debtEvents, minSubBalances } from './ledger';
-import { monthTotals, spentByCategory } from './budget';
+import { monthTotals, outstandingAdvances, spentByCategory } from './budget';
 import { xirr } from './xirr';
 import { trade, tx } from './testUtils';
 import type { Account, Allocation, Category } from '../types';
@@ -306,6 +306,48 @@ describe('預算', () => {
   });
 });
 
+describe('不計入收支的分類（代墊、借款）', () => {
+  const cats: Category[] = [
+    cat('food', null),
+    cat('lunch', 'food'),
+    cat('sp', null),
+    cat('advance', 'sp', 'advance'),
+    cat('spIn', null, undefined, 'income'),
+    cat('back', 'spIn', 'advanceBack', 'income'),
+    cat('borrow', 'spIn', 'borrow', 'income'),
+  ];
+  const txs = [
+    tx({ type: 'expense', amount: 200, date: '2026-10-02', categoryId: 'lunch' }),
+    tx({ type: 'expense', amount: 500, date: '2026-10-02', categoryId: 'advance', tags: ['女朋友'] }),
+    tx({ type: 'income', amount: 500, date: '2026-10-03', categoryId: 'back', tags: ['女朋友'] }),
+    tx({ type: 'expense', amount: 300, date: '2026-10-20', categoryId: 'advance', tags: ['小明'] }),
+    tx({ type: 'expense', amount: 80, date: '2026-10-21', categoryId: 'advance' }),
+    tx({ type: 'income', amount: 10_000, date: '2026-10-05', categoryId: 'borrow' }),
+  ];
+
+  it('代墊、代墊還款、借款入帳不算收入和支出，也不算預算', () => {
+    expect(monthTotals(txs, '2026-10', cats)).toEqual({ income: 0, expense: 200 });
+    const spent = spentByCategory(txs, cats, '2026-10');
+    expect(spent.get('food')).toBe(200);
+    expect(spent.has('advance')).toBe(false);
+    expect(spent.has('sp')).toBe(false);
+  });
+
+  it('代墊未收回累計到現在，依標籤分開；借款入帳不算', () => {
+    const o = outstandingAdvances(txs, cats);
+    expect(o.total).toBe(380);
+    expect(o.byTag).toEqual([
+      { tag: '小明', amount: 300 },
+      { tag: '', amount: 80 },
+    ]);
+  });
+
+  it('跨月還款也能對得起來', () => {
+    const later = [...txs, tx({ type: 'income', amount: 300, date: '2026-11-02', categoryId: 'back', tags: ['小明'] })];
+    expect(outstandingAdvances(later, cats).byTag).toEqual([{ tag: '', amount: 80 }]);
+  });
+});
+
 describe('XIRR', () => {
   it('一年後 +10% → 約 10%', () => {
     const r = xirr([
@@ -328,6 +370,6 @@ function account(id: string, initial: number): Account {
   };
 }
 
-function cat(id: string, parentId: string | null): Category {
-  return { id, version: 1, updatedAt: 0, deleted: false, name: id, kind: 'expense', parentId, order: 0 };
+function cat(id: string, parentId: string | null, special?: Category['special'], kind: Category['kind'] = 'expense'): Category {
+  return { id, version: 1, updatedAt: 0, deleted: false, name: id, kind, parentId, order: 0, special };
 }

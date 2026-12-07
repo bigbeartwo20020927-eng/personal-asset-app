@@ -123,6 +123,7 @@ export default function CategoryManager() {
               {children.map((c) => (
                 <button key={c.id} onClick={() => open({ mode: 'edit', cat: c })} className="rounded-full bg-slate-100 px-3 py-1 text-sm hover:bg-slate-200">
                   {c.name}
+                  {c.special && <span className="ml-1 text-xs text-slate-400">不計入收支</span>}
                 </button>
               ))}
               {children.length === 0 && <span className="text-sm text-slate-400">還沒有小類</span>}

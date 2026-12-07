@@ -312,6 +312,12 @@ function TransactionForm({ edit, defaults, onClose }: { edit?: Transaction; defa
               <div>
                 <label className="label">分類</label>
                 <CategoryPicker categories={data.categories} kind={type === 'income' ? 'income' : 'expense'} value={categoryId} onChange={setCategoryId} />
+                {categoryId && data.catById.get(categoryId)?.special && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    不計入收支：帳戶餘額照樣變動，但不算收入、支出、結餘和預算。
+                    {data.catById.get(categoryId)?.special !== 'borrow' && '加上對方的標籤（例如名字），收支統計頁可以分人看誰還沒還。'}
+                  </p>
+                )}
               </div>
             )}
 

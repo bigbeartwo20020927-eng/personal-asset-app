@@ -3,7 +3,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { auth, fs } from '../firebase';
 import { defaultCategoryOps } from '../seed/defaultCategories';
-import { ensureRebateCategory } from '../seed/migrations';
+import { ensureRebateCategory, ensureSpecialCategories } from '../seed/migrations';
 import { SyncEngine, type SyncStatus } from '../sync/engine';
 import { clearLocal } from '../sync/localDb';
 import { commit, createOp, setWriteUser } from '../sync/write';
@@ -81,8 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (firstTime) {
         try {
-          // 預設分類已經包含「手續費退佣」，所以直接標記成已補過
-          await commit([createOp('settings', { costMethod: 'avg', addedRebateCategory: true }, 'main'), ...defaultCategoryOps()]);
+          // 預設分類已經包含「手續費退佣」和「代墊與借款」，所以直接標記成已補過
+          await commit([createOp('settings', { costMethod: 'avg', addedRebateCategory: true, addedSpecialCategories: true }, 'main'), ...defaultCategoryOps()]);
         } catch (e) {
           // 另一台裝置可能同時在建立，忽略即可，之後同步會收到
           console.warn('初始化設定失敗', e);
@@ -97,7 +97,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // 同步完成後執行一次資料補充（例如新增的預設小類）
         if (sync.ready && !migrated) {
           migrated = true;
-          ensureRebateCategory().catch((e) => console.warn('補充預設分類失敗', e));
+          // 依序執行，避免兩個補充同時更新 settings 造成版本衝突
+          ensureRebateCategory()
+            .then(ensureSpecialCategories)
+            .catch((e) => console.warn('補充預設分類失敗', e));
         }
       });
       await engine.start();

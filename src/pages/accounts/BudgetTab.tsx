@@ -27,8 +27,12 @@ export default function BudgetTab() {
   }, [data.accounts, data.transactions]);
   const spent = useMemo(() => spentByCategory(twdTxs, data.categories, month), [twdTxs, data.categories, month]);
 
-  const parents = data.categories.filter((c) => c.kind === 'expense' && c.parentId === null).sort((a, b) => a.order - b.order);
-  const childrenOf = (pid: string) => data.categories.filter((c) => c.parentId === pid).sort((a, b) => a.order - b.order);
+  // 不計入收支的小類（代墊）不能設預算；底下只有這種小類的大類也不顯示
+  const childrenOf = (pid: string) => data.categories.filter((c) => c.parentId === pid && !c.special).sort((a, b) => a.order - b.order);
+  const parents = data.categories
+    .filter((c) => c.kind === 'expense' && c.parentId === null)
+    .filter((p) => childrenOf(p.id).length > 0 || !data.categories.some((c) => c.parentId === p.id))
+    .sort((a, b) => a.order - b.order);
 
   const open = (c: Category) => {
     setEditing(c);

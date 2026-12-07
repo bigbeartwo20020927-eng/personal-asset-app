@@ -50,12 +50,20 @@ export interface Allocation extends SyncMeta {
 
 export type CategoryKind = 'income' | 'expense';
 
+/**
+ * 不計入收支的特殊小類：錢會進出帳戶，但不算收入、支出、結餘和預算。
+ * advance = 代墊（幫別人付錢、借錢給別人）；advanceBack = 代墊還款；borrow = 借款入帳
+ */
+export type SpecialCategory = 'advance' | 'advanceBack' | 'borrow';
+
 export interface Category extends SyncMeta {
   name: string;
   kind: CategoryKind;
   /** null = 大類 */
   parentId: string | null;
   order: number;
+  /** 舊文件沒有此欄位 = 一般分類 */
+  special?: SpecialCategory | null;
 }
 
 export type TransactionType = 'income' | 'expense' | 'transfer' | 'debtPayment';
@@ -144,6 +152,8 @@ export interface Settings extends SyncMeta {
   dividendReducesCost?: boolean;
   /** 已經自動補過「理財 › 手續費退佣」小類，之後不再自動補 */
   addedRebateCategory?: boolean;
+  /** 已經自動補過「代墊與借款」分類，之後不再自動補 */
+  addedSpecialCategories?: boolean;
 }
 
 export interface CostOptions {

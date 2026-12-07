@@ -6,13 +6,14 @@ import { GranularityPicker, SeriesChart, type LineDef } from '../components/Seri
 import { Empty, Money, ProgressBar } from '../components/ui';
 import { useAccountsData } from '../data/useData';
 import { useInvestments } from '../data/useInvestments';
-import { monthTotals, spentByCategory } from '../domain/budget';
+import { monthTotals, outstandingAdvances, spentByCategory } from '../domain/budget';
 import { monthOf } from '../domain/dates';
 import { balanceAt, debtEvents } from '../domain/ledger';
 import { netWorthAccountEvents, netWorthSeries } from '../domain/networth';
 import { valuesAt, type Granularity } from '../domain/series';
 import { fmt } from '../format';
 import { useCol } from '../hooks';
+import { showStatsTab } from './accounts/AccountsPage';
 import { PriceStatus } from './investments/InvestmentsPage';
 
 const LINES = [
@@ -75,7 +76,8 @@ export default function Dashboard() {
 
   // 本月收支與預算提醒（只算新台幣帳戶）
   const twdTxs = useMemo(() => data.transactions.filter((x) => twdIds.has(x.accountId)), [data.transactions, twdIds]);
-  const totals = monthTotals(twdTxs, month);
+  const totals = monthTotals(twdTxs, month, data.categories);
+  const advances = useMemo(() => outstandingAdvances(twdTxs, data.categories), [twdTxs, data.categories]);
   const alerts = useMemo(() => {
     const spent = spentByCategory(twdTxs, data.categories, month);
     return budgets
@@ -202,7 +204,7 @@ export default function Dashboard() {
         <div className="card">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="font-semibold">本月收支</h2>
-            <Link to="/accounts" className="text-xs text-teal-700 hover:underline">
+            <Link to="/accounts" onClick={showStatsTab} className="text-xs text-teal-700 hover:underline">
               收支統計 ›
             </Link>
           </div>
@@ -220,6 +222,14 @@ export default function Dashboard() {
               <Money value={totals.income - totals.expense} colored className="font-semibold" />
             </div>
           </div>
+          {Math.abs(advances.total) > 1e-9 && (
+            <Link to="/accounts" onClick={showStatsTab} className="mt-3 flex justify-between border-t border-slate-100 pt-2 text-sm text-slate-500 hover:text-teal-700">
+              <span>代墊未收回</span>
+              <span>
+                <Money value={advances.total} /> ›
+              </span>
+            </Link>
+          )}
           {alerts.length > 0 && (
             <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
               <div className="text-xs font-medium text-slate-500">預算提醒</div>
