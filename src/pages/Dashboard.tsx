@@ -7,9 +7,10 @@ import { Empty, Money, ProgressBar } from '../components/ui';
 import { useAccountsData } from '../data/useData';
 import { useInvestments } from '../data/useInvestments';
 import { monthTotals, spentByCategory } from '../domain/budget';
-import { monthOf } from '../domain/dates';
+import { addDays, monthOf } from '../domain/dates';
 import { balanceAt, debtEvents } from '../domain/ledger';
 import { netWorthAccountEvents, netWorthSeries } from '../domain/networth';
+import { periodInvestmentPnL } from '../domain/portfolio';
 import { valuesAt, type Granularity } from '../domain/series';
 import { fmt } from '../format';
 import { useCol } from '../hooks';
@@ -76,6 +77,12 @@ export default function Dashboard() {
   // 本月收支與預算提醒（只算新台幣帳戶）
   const twdTxs = useMemo(() => data.transactions.filter((x) => twdIds.has(x.accountId)), [data.transactions, twdIds]);
   const totals = monthTotals(twdTxs, month);
+  const surplus = totals.income - totals.expense;
+  // 本月投資損益：上個月最後一天到今天（已實現算進總結餘，未實現只供參考）
+  const invPnL = useMemo(
+    () => (inv.trades.length > 0 ? periodInvestmentPnL(inv.trades, inv.method, inv.ctx, addDays(`${month}-01`, -1), t) : null),
+    [inv.trades, inv.method, inv.ctx, month, t],
+  );
   const alerts = useMemo(() => {
     const spent = spentByCategory(twdTxs, data.categories, month);
     return budgets
@@ -216,10 +223,27 @@ export default function Dashboard() {
               <Money value={totals.expense} className="font-semibold text-red-600" />
             </div>
             <div>
-              <div className="text-xs text-slate-500">結餘</div>
-              <Money value={totals.income - totals.expense} colored className="font-semibold" />
+              <div className="text-xs text-slate-500">{invPnL ? '收支結餘' : '結餘'}</div>
+              <Money value={surplus} colored className="font-semibold" />
             </div>
           </div>
+          {invPnL && (
+            <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
+              <Link to="/investments" className="flex justify-between hover:text-teal-700">
+                <span className="text-slate-500">投資損益（已實現）</span>
+                <Money value={invPnL.realized} colored />
+              </Link>
+              <div className="flex justify-between font-semibold">
+                <span>總結餘</span>
+                <Money value={surplus + invPnL.realized} colored />
+              </div>
+              <div className="flex justify-between text-xs text-slate-400">
+                <span>未實現（帳面漲跌，未計入總結餘）</span>
+                <Money value={invPnL.unrealizedChange} colored />
+              </div>
+              <p className="text-xs text-slate-400">已實現＝本月賣出損益＋當沖＋入帳股利（扣入帳手續費）。股利一律在入帳時計算，不受含息成本設定影響。</p>
+            </div>
+          )}
           {alerts.length > 0 && (
             <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
               <div className="text-xs font-medium text-slate-500">預算提醒</div>
