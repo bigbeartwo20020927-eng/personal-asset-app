@@ -1,4 +1,5 @@
 import type { Account, Allocation, Debt, ISODate, Trade, Transaction } from '../types';
+import { loanCashSign } from './loans';
 import { cashDate, tradeCashFlow } from './trades';
 
 /** 帳戶裡每一筆金額變動；subId = null 代表「未分配」 */
@@ -34,6 +35,9 @@ export function buildLedger({ accounts, transactions, allocations, trades }: Led
       case 'expense':
       case 'debtPayment':
         ev.push({ ...base, accountId: t.accountId, subId: t.subAccountId, amount: -t.amount });
+        break;
+      case 'loan':
+        ev.push({ ...base, accountId: t.accountId, subId: t.subAccountId, amount: loanCashSign(t.loanKind) * t.amount });
         break;
       case 'transfer':
         // 轉帳手續費由轉出帳戶負擔

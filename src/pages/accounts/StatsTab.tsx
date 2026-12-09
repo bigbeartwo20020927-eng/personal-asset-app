@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveCo
 import TxList from '../../components/TxList';
 import { Empty, Money, MonthNav, Tabs } from '../../components/ui';
 import { useAccountsData } from '../../data/useData';
-import { isUncounted, outstandingAdvances } from '../../domain/budget';
+import { countsAsIncomeExpense } from '../../domain/budget';
 import { monthOf, today } from '../../domain/dates';
 import { fmt } from '../../format';
 import type { CategoryKind, Transaction } from '../../types';
@@ -22,8 +22,8 @@ export default function StatsTab() {
 
   const twd = useMemo(() => new Set(data.accounts.filter((a) => a.currency === 'TWD').map((a) => a.id)), [data.accounts]);
   const isTwd = (t: Transaction) => twd.has(t.accountId);
-  /** 算進收支的紀錄：新台幣帳戶，而且不是代墊、借款等不計入收支的小類 */
-  const counts = (t: Transaction) => isTwd(t) && !isUncounted(t, data.catById);
+  /** 算進收支的收入／支出：新台幣帳戶，而且分類沒有勾「不計入收支」（個人借貸、還款本來就不算） */
+  const counts = (t: Transaction) => isTwd(t) && countsAsIncomeExpense(t, data.catById);
 
   const monthTxs = useMemo(() => data.transactions.filter((t) => monthOf(t.date) === month), [data.transactions, month]);
   const income = monthTxs.filter((t) => t.type === 'income' && counts(t)).reduce((s, t) => s + t.amount, 0);
@@ -55,9 +55,6 @@ export default function StatsTab() {
     return { parents, children };
   }, [monthTxs, kind, data.catById, twd, monthFees]);
 
-  // 代墊未收回（全部期間）
-  const advances = useMemo(() => outstandingAdvances(data.transactions.filter(isTwd), data.categories), [data.transactions, data.categories, twd]);
-
   const slices = drill ? pie.children(drill) : pie.parents;
   const sliceTotal = slices.reduce((s, x) => s + x.value, 0);
 
@@ -71,12 +68,13 @@ export default function StatsTab() {
     }
     const idx = new Map(out.map((o, i) => [o.month, i]));
     for (const t of data.transactions) {
-      if (!counts(t)) continue;
+      if (!isTwd(t)) continue;
       const i = idx.get(monthOf(t.date));
       if (i === undefined) continue;
-      if (t.type === 'income') out[i].收入 += t.amount;
-      else if (t.type === 'expense') out[i].支出 += t.amount;
-      else out[i].支出 += feeOf(t);
+      if (t.type === 'transfer') out[i].支出 += feeOf(t);
+      else if (!counts(t)) continue;
+      else if (t.type === 'income') out[i].收入 += t.amount;
+      else out[i].支出 += t.amount;
     }
     return out;
   }, [data.transactions, data.catById, month, twd]);
@@ -122,31 +120,8 @@ export default function StatsTab() {
             <Money value={income - expense} colored className="font-semibold" />
           </div>
         </div>
-        <p className="mt-2 text-center text-xs text-slate-400">只統計新台幣帳戶；代墊、借款等「不計入收支」的分類不算</p>
+        <p className="mt-2 text-center text-xs text-slate-400">只統計新台幣帳戶；個人借貸和「不計入收支」的分類不算</p>
       </div>
-
-      {(Math.abs(advances.total) > 1e-9 || advances.byTag.length > 0) && (
-        <div className="card">
-          <div className="mb-1 flex items-center justify-between">
-            <h2 className="font-semibold">代墊未收回</h2>
-            <Money value={advances.total} className="font-semibold" />
-          </div>
-          <p className="mb-2 text-xs text-slate-400">全部期間「代墊」減掉「代墊還款」。代墊時加上對方的標籤，就能分人顯示。</p>
-          {advances.byTag.length > 0 && (
-            <div className="divide-y divide-slate-100 text-sm">
-              {advances.byTag.map(({ tag, amount }) => (
-                <div key={tag} className="flex justify-between py-1.5">
-                  <span className={tag ? 'text-teal-700' : 'text-slate-500'}>{tag ? `#${tag}` : '沒有標籤'}</span>
-                  <span>
-                    <Money value={amount} />
-                    {amount < 0 && <span className="ml-1 text-xs text-slate-400">（多收）</span>}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
       <div className="card">
         <div className="mb-3 flex items-center justify-between gap-2">

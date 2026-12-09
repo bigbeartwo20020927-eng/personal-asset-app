@@ -17,15 +17,6 @@ function initialTab(): Tab {
   return 'accounts';
 }
 
-/** 從其他頁面連到帳戶頁時，直接打開「收支統計」分頁 */
-export function showStatsTab() {
-  try {
-    localStorage.setItem(TAB_KEY, 'stats');
-  } catch {
-    // 存不了就停在上次的分頁
-  }
-}
-
 export default function AccountsPage() {
   const [tab, setTab] = useState<Tab>(initialTab);
   const change = (t: Tab) => {

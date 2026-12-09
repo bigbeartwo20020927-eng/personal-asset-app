@@ -22,6 +22,7 @@ export default function CategoryManager() {
   const [editing, setEditing] = useState<Editing>(null);
   const [name, setName] = useState('');
   const [moveTo, setMoveTo] = useState('');
+  const [uncounted, setUncounted] = useState(false);
 
   const groups = useMemo(() => {
     const parents = categories.filter((c) => c.kind === kind && c.parentId === null).sort((a, b) => a.order - b.order);
@@ -37,6 +38,7 @@ export default function CategoryManager() {
   const open = (e: Editing) => {
     setEditing(e);
     setName(e?.mode === 'edit' ? e.cat.name : '');
+    setUncounted(e?.mode === 'edit' ? !!e.cat.uncounted : false);
     setMoveTo('');
   };
   const close = () => setEditing(null);
@@ -46,12 +48,12 @@ export default function CategoryManager() {
     if (!n || !editing) return;
     let op: WriteOp;
     if (editing.mode === 'addParent') {
-      op = createOp('categories', { name: n, kind, parentId: null, order: groups.length });
+      op = createOp('categories', { name: n, kind, parentId: null, order: groups.length, uncounted });
     } else if (editing.mode === 'addChild') {
       const siblings = categories.filter((c) => c.parentId === editing.parent.id);
-      op = createOp('categories', { name: n, kind, parentId: editing.parent.id, order: siblings.length });
+      op = createOp('categories', { name: n, kind, parentId: editing.parent.id, order: siblings.length, uncounted });
     } else {
-      op = updateOp('categories', editing.cat, { name: n });
+      op = updateOp('categories', editing.cat, { name: n, uncounted });
     }
     if (await act(() => commit([op]))) close();
   };
@@ -114,6 +116,7 @@ export default function CategoryManager() {
             <div className="mb-2 flex items-center justify-between">
               <button className="font-medium text-slate-700 hover:text-teal-700" onClick={() => open({ mode: 'edit', cat: parent })}>
                 {parent.name}
+                {parent.uncounted && <span className="ml-1.5 text-xs font-normal text-slate-400">不計入收支</span>}
               </button>
               <button className="text-sm text-teal-700 hover:underline" onClick={() => open({ mode: 'addChild', parent })}>
                 ＋小類
@@ -123,7 +126,7 @@ export default function CategoryManager() {
               {children.map((c) => (
                 <button key={c.id} onClick={() => open({ mode: 'edit', cat: c })} className="rounded-full bg-slate-100 px-3 py-1 text-sm hover:bg-slate-200">
                   {c.name}
-                  {c.special && <span className="ml-1 text-xs text-slate-400">不計入收支</span>}
+                  {c.uncounted && !parent.uncounted && <span className="ml-1 text-xs text-slate-400">不計入</span>}
                 </button>
               ))}
               {children.length === 0 && <span className="text-sm text-slate-400">還沒有小類</span>}
@@ -151,6 +154,24 @@ export default function CategoryManager() {
       >
         <label className="label">名稱</label>
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus={canAutoFocus} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        {(() => {
+          const parentId = editing?.mode === 'addChild' ? editing.parent.id : (editingCat?.parentId ?? null);
+          const parentUncounted = !!parentId && !!categories.find((c) => c.id === parentId)?.uncounted;
+          return (
+            <label className="mt-3 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5" checked={uncounted || parentUncounted} disabled={parentUncounted} onChange={(e) => setUncounted(e.target.checked)} />
+              <span>
+                不計入收支
+                <span className="block text-xs text-slate-500">
+                  {parentUncounted
+                    ? '所屬的大類已經勾選，底下的小類都不計入。'
+                    : '例如押金、代收代付這種錢只是暫時經過你手上的情況：帳戶餘額照樣變動，但不算收入、支出、結餘和預算。'}
+                  {editing?.mode !== 'addChild' && !editingCat?.parentId && !parentUncounted && '勾選大類時，底下的小類都不計入。'}
+                </span>
+              </span>
+            </label>
+          );
+        })()}
         <button className="btn-primary mt-3 w-full" onClick={save}>
           儲存
         </button>

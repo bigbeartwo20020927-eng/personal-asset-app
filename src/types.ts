@@ -50,23 +50,24 @@ export interface Allocation extends SyncMeta {
 
 export type CategoryKind = 'income' | 'expense';
 
-/**
- * 不計入收支的特殊小類：錢會進出帳戶，但不算收入、支出、結餘和預算。
- * advance = 代墊（幫別人付錢、借錢給別人）；advanceBack = 代墊還款；borrow = 借款入帳
- */
-export type SpecialCategory = 'advance' | 'advanceBack' | 'borrow';
-
 export interface Category extends SyncMeta {
   name: string;
   kind: CategoryKind;
   /** null = 大類 */
   parentId: string | null;
   order: number;
-  /** 舊文件沒有此欄位 = 一般分類 */
-  special?: SpecialCategory | null;
+  /** 不計入收支（例如押金、代收代付）：錢照樣進出帳戶，但不算收入、支出、結餘和預算。大類勾選時底下的小類都不計入 */
+  uncounted?: boolean;
 }
 
-export type TransactionType = 'income' | 'expense' | 'transfer' | 'debtPayment';
+export type TransactionType = 'income' | 'expense' | 'transfer' | 'debtPayment' | 'loan';
+
+/**
+ * 個人借貸（不屬於收入或支出）：
+ * lend = 借出／代墊（帳戶扣款，對方欠我）；collect = 收回（帳戶入帳）；
+ * borrow = 跟人借錢（帳戶入帳，我欠對方）；repay = 還錢給人（帳戶扣款）
+ */
+export type LoanKind = 'lend' | 'collect' | 'borrow' | 'repay';
 
 export interface Transaction extends SyncMeta {
   type: TransactionType;
@@ -84,6 +85,10 @@ export interface Transaction extends SyncMeta {
   interest?: number | null;
   /** 轉帳手續費，由轉出帳戶負擔（轉出帳戶扣 amount + fee，轉入帳戶收到 amount 或 toAmount） */
   fee?: number | null;
+  /** 個人借貸的種類（type = 'loan'） */
+  loanKind?: LoanKind | null;
+  /** 個人借貸的對象（type = 'loan'） */
+  counterparty?: string | null;
   tags: string[];
   date: ISODate;
   note: string;
@@ -152,8 +157,6 @@ export interface Settings extends SyncMeta {
   dividendReducesCost?: boolean;
   /** 已經自動補過「理財 › 手續費退佣」小類，之後不再自動補 */
   addedRebateCategory?: boolean;
-  /** 已經自動補過「代墊與借款」分類，之後不再自動補 */
-  addedSpecialCategories?: boolean;
 }
 
 export interface CostOptions {

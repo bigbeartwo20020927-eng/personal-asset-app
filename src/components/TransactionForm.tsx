@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAccountsData } from '../data/useData';
 import { today } from '../domain/dates';
+import { isUncountedCategory } from '../domain/budget';
 import { subBalanceProblem } from '../domain/guards';
+import { LOAN_LABEL, loanCashSign } from '../domain/loans';
 import { CURRENCIES, fmt, roundTo } from '../format';
 import { commit, createOp, deleteOp, updateOp, type WriteOp } from '../sync/write';
-import type { DocData, Transaction, TransactionType } from '../types';
+import type { DocData, LoanKind, Transaction, TransactionType } from '../types';
 import AccountSelect from './AccountSelect';
 import CategoryPicker from './CategoryPicker';
 import Modal from './Modal';
@@ -23,7 +25,8 @@ interface Ctx {
 const TxCtx = createContext<Ctx>({ openTx: () => {} });
 export const useTxForm = () => useContext(TxCtx);
 
-const TYPE_LABEL: Record<Exclude<TransactionType, 'debtPayment'>, string> = { expense: '支出', income: '收入', transfer: '轉帳' };
+const TYPE_LABEL: Record<Exclude<TransactionType, 'debtPayment'>, string> = { expense: '支出', income: '收入', transfer: '轉帳', loan: '借貸' };
+const LOAN_KINDS: LoanKind[] = ['lend', 'collect', 'borrow', 'repay'];
 
 function curName(code: string) {
   return CURRENCIES.find((c) => c.code === code)?.name ?? code;
@@ -63,6 +66,8 @@ function TransactionForm({ edit, defaults, onClose }: { edit?: Transaction; defa
   const [date, setDate] = useState(edit?.date ?? today());
   const [tags, setTags] = useState<string[]>(edit?.tags ?? []);
   const [note, setNote] = useState(edit?.note ?? '');
+  const [loanKind, setLoanKind] = useState<LoanKind>(edit?.loanKind ?? 'lend');
+  const [counterparty, setCounterparty] = useState(edit?.counterparty ?? '');
   const [busy, setBusy] = useState(false);
 
   // 表單剛打開時帳戶資料通常還沒讀到（上面的初始值會是空的），讀到後在這裡帶入預設帳戶
@@ -107,11 +112,19 @@ function TransactionForm({ edit, defaults, onClose }: { edit?: Transaction; defa
     return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g);
   }, [data.transactions]);
 
+  /** 以前填過的借貸對象（依次數排列） */
+  const people = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const t of data.transactions) if (t.type === 'loan' && t.counterparty) count.set(t.counterparty, (count.get(t.counterparty) ?? 0) + 1);
+    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => p);
+  }, [data.transactions]);
+
   const build = (): DocData<Transaction> | string => {
     const amt = Number(amount);
     if (!(amt > 0)) return '請輸入金額';
     if (!accountId || !from) return '請選擇帳戶';
     if ((type === 'expense' || type === 'income') && !categoryId) return '請選擇分類';
+    if (type === 'loan' && !counterparty.trim()) return '請填寫對象';
     if (type === 'transfer') {
       if (!toAccountId || !to) return '請選擇轉入帳戶';
       if (toAccountId === accountId && toSubId === subId) return '轉出和轉入不能是同一個帳戶';
@@ -129,7 +142,9 @@ function TransactionForm({ edit, defaults, onClose }: { edit?: Transaction; defa
       amount: roundTo(amt, from.currency),
       toAmount: crossCurrency && to ? roundTo(Number(toAmount), to.currency) : null,
       fee: feeValue > 0 ? feeValue : null,
-      categoryId: type === 'transfer' ? null : categoryId,
+      categoryId: type === 'income' || type === 'expense' ? categoryId : null,
+      loanKind: type === 'loan' ? loanKind : null,
+      counterparty: type === 'loan' ? counterparty.trim() : null,
       tags,
       date,
       note: note.trim(),
@@ -232,7 +247,7 @@ function TransactionForm({ edit, defaults, onClose }: { edit?: Transaction; defa
             </div>
           )}
 
-          <div className="mb-3 grid grid-cols-3 rounded-lg bg-slate-100 p-0.5 text-sm">
+          <div className="mb-3 grid grid-cols-4 rounded-lg bg-slate-100 p-0.5 text-sm">
             {(Object.keys(TYPE_LABEL) as (keyof typeof TYPE_LABEL)[]).map((k) => (
               <button
                 key={k}
@@ -308,17 +323,44 @@ function TransactionForm({ edit, defaults, onClose }: { edit?: Transaction; defa
               </div>
             )}
 
-            {type !== 'transfer' && (
+            {(type === 'income' || type === 'expense') && (
               <div>
                 <label className="label">分類</label>
                 <CategoryPicker categories={data.categories} kind={type === 'income' ? 'income' : 'expense'} value={categoryId} onChange={setCategoryId} />
-                {categoryId && data.catById.get(categoryId)?.special && (
-                  <p className="mt-1 text-xs text-slate-500">
-                    不計入收支：帳戶餘額照樣變動，但不算收入、支出、結餘和預算。
-                    {data.catById.get(categoryId)?.special !== 'borrow' && '加上對方的標籤（例如名字），收支統計頁可以分人看誰還沒還。'}
-                  </p>
-                )}
+                {isUncountedCategory(data.catById, categoryId) && <p className="mt-1 text-xs text-slate-500">這個分類不計入收支：帳戶餘額照樣變動，但不算收入、支出、結餘和預算。</p>}
               </div>
+            )}
+
+            {type === 'loan' && (
+              <>
+                <div>
+                  <label className="label">種類</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {LOAN_KINDS.map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setLoanKind(k)}
+                        className={`rounded-lg border py-1.5 text-sm ${loanKind === k ? 'border-teal-600 bg-teal-50 font-medium text-teal-800' : 'border-slate-200 text-slate-600'}`}
+                      >
+                        {LOAN_LABEL[k]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="label">對象</label>
+                  <input className="input" list="loan-people" value={counterparty} onChange={(e) => setCounterparty(e.target.value)} placeholder="例如：小明" />
+                  <datalist id="loan-people">
+                    {people.map((p) => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
+                  <p className="mt-1 text-xs text-slate-500">
+                    個人借貸不算收入或支出。對方欠你的錢算進淨資產、你欠對方的算負債，在「負債」頁可以看每個人的餘額。
+                  </p>
+                </div>
+              </>
             )}
 
             <div>
@@ -339,7 +381,7 @@ function TransactionForm({ edit, defaults, onClose }: { edit?: Transaction; defa
 
           {from && Number(amount) > 0 && (
             <p className="mt-3 text-xs text-slate-500">
-              {type === 'income' ? '存入' : '扣除'} {from.currency}{' '}
+              {type === 'income' || (type === 'loan' && loanCashSign(loanKind) > 0) ? '存入' : '扣除'} {from.currency}{' '}
               {fmt(Number(amount) + (type === 'transfer' ? Number(transferFee) || 0 : 0), from.currency)}
               {type === 'transfer' && Number(transferFee) > 0 && `（含手續費 ${fmt(Number(transferFee), from.currency)}）`}
               {subId ? `（${data.subById.get(subId)?.name}）` : data.subAccounts.some((s) => s.accountId === accountId) ? '（未分配）' : ''}
@@ -350,7 +392,7 @@ function TransactionForm({ edit, defaults, onClose }: { edit?: Transaction; defa
             <button className="btn-primary flex-1 py-2.5" disabled={busy} onClick={save}>
               儲存
             </button>
-            {!edit && (
+            {!edit && type !== 'loan' && (
               <button className="btn" disabled={busy} onClick={saveTemplate}>
                 存成範本
               </button>

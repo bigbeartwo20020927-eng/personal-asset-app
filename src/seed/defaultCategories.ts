@@ -1,4 +1,4 @@
-import type { CategoryKind, SpecialCategory } from '../types';
+import type { CategoryKind } from '../types';
 import { createOp, newId, type WriteOp } from '../sync/write';
 
 const EXPENSE: [string, string[]][] = [
@@ -23,25 +23,6 @@ const INCOME: [string, string[]][] = [
   ['其他', ['紅包', '中獎', '退款', '雜項']],
 ];
 
-/** 不計入收支的大類與小類（代墊、借款）；名稱可以改，靠 special 欄位辨認 */
-export const SPECIAL_GROUP = '代墊與借款';
-export const SPECIAL: { kind: CategoryKind; children: [string, SpecialCategory][] }[] = [
-  { kind: 'expense', children: [['代墊', 'advance']] },
-  { kind: 'income', children: [['代墊還款', 'advanceBack'], ['借款入帳', 'borrow']] },
-];
-
-/** 建立「代墊與借款」分類；existing 是已經有的大類數（決定排序） */
-export function specialCategoryOps(kind: CategoryKind, order: number, only?: SpecialCategory[]): WriteOp[] {
-  const def = SPECIAL.find((d) => d.kind === kind)!;
-  const children = def.children.filter(([, sp]) => !only || only.includes(sp));
-  if (children.length === 0) return [];
-  const pid = newId();
-  return [
-    createOp('categories', { name: SPECIAL_GROUP, kind, parentId: null, order }, pid),
-    ...children.map(([name, special], j) => createOp('categories', { name, kind, parentId: pid, order: j, special })),
-  ];
-}
-
 export function defaultCategoryOps(): WriteOp[] {
   const ops: WriteOp[] = [];
   const add = (kind: CategoryKind, groups: [string, string[]][]) => {
@@ -53,6 +34,5 @@ export function defaultCategoryOps(): WriteOp[] {
   };
   add('expense', EXPENSE);
   add('income', INCOME);
-  ops.push(...specialCategoryOps('expense', EXPENSE.length), ...specialCategoryOps('income', INCOME.length));
   return ops;
 }
