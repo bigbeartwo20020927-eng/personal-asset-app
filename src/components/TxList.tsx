@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { accountLabel, categoryLabel, type AccountsData } from '../data/useData';
 import { tradeTitle } from '../data/useInvestments';
+import { isUncountedCategory } from '../domain/budget';
+import { LOAN_LABEL, loanCashSign } from '../domain/loans';
 import type { AccountTradeRow } from '../domain/settlement';
 import { tradeCashFlow } from '../domain/trades';
 import { weekdayLabel } from '../format';
@@ -102,6 +104,9 @@ export default function TxList({
     const from = data.accountById.get(t.accountId);
     const to = t.toAccountId ? data.accountById.get(t.toAccountId) : undefined;
     const fromCur = from?.currency ?? 'TWD';
+    // 個人借貸、不計入收支的分類：不是從某個帳戶的角度看時（收支統計頁），和轉帳一樣用中性顯示
+    if (t.type === 'loan') return perspective ? { value: loanCashSign(t.loanKind) * t.amount, currency: fromCur } : { value: t.amount, currency: fromCur, neutral: true };
+    if (!perspective && isUncountedCategory(data.catById, t.categoryId)) return { value: t.amount, currency: fromCur, neutral: true };
     if (t.type === 'income') return { value: t.amount, currency: fromCur };
     if (t.type === 'expense' || t.type === 'debtPayment') return { value: -t.amount, currency: fromCur };
     // 轉帳：不是從某個帳戶的角度看時（收支統計頁），錢只是換位置，不算正也不算負；手續費另外寫在說明裡
@@ -122,6 +127,7 @@ export default function TxList({
       const to = accountLabel(data.accountById.get(t.toAccountId ?? ''), t.toSubAccountId ? data.subById.get(t.toSubAccountId) : null);
       return `轉帳：${from} → ${to}`;
     }
+    if (t.type === 'loan') return `${t.loanKind ? LOAN_LABEL[t.loanKind] : '借貸'}：${t.counterparty || '（未填對象）'}`;
     if (t.type === 'debtPayment') return `還款：${data.debtById.get(t.debtId ?? '')?.name ?? '（已刪除的負債）'}`;
     return categoryLabel(data.catById, t.categoryId);
   };
