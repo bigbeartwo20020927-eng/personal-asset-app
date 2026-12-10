@@ -30,19 +30,24 @@ export function spentByCategory(transactions: Transaction[], categories: Categor
   return out;
 }
 
-/** 每月收入與支出合計（轉帳、還款、個人借貸、不計入收支的分類不算，但轉帳手續費算支出） */
-export function monthTotals(transactions: Transaction[], month: string, categories: Category[] = []): { income: number; expense: number } {
+/**
+ * 每月收入與支出合計：轉帳手續費算支出；轉帳本身、個人借貸、不計入收支的分類不算。
+ * repay = 負債還款整筆金額（本金＋利息），總覽另外列出，不算支出
+ */
+export function monthTotals(transactions: Transaction[], month: string, categories: Category[] = []): { income: number; expense: number; repay: number } {
   const catById = new Map(categories.map((c) => [c.id, c]));
   let income = 0;
   let expense = 0;
+  let repay = 0;
   for (const t of transactions) {
     if (monthOf(t.date) !== month) continue;
     if (t.type === 'transfer') expense += t.fee ?? 0;
+    else if (t.type === 'debtPayment') repay += t.amount;
     else if (!countsAsIncomeExpense(t, catById)) continue;
     else if (t.type === 'income') income += t.amount;
     else expense += t.amount;
   }
-  return { income, expense };
+  return { income, expense, repay };
 }
 
 /** 某個月的轉帳手續費合計 */
