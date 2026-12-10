@@ -107,3 +107,22 @@ export function portfolioCashFlows(trades: Trade[], terminalValue: number, today
   if (terminalValue > 0) flows.push({ date: today, amount: terminalValue });
   return flows;
 }
+
+export interface PeriodInvestmentPnL {
+  /** 已實現：期間內賣出損益＋當沖損益＋入帳股利（扣入帳手續費） */
+  realized: number;
+  /** 未實現的變動：期末和期初「扣預估賣出成本後」的帳面損益差（只供參考） */
+  unrealizedChange: number;
+}
+
+/**
+ * 某段期間（from 之後、到 to 為止）的投資損益，給總覽的收支卡片用。
+ * 不管含息成本開關怎麼設，一律用「不含息」的成本計算：股利在入帳日認列一次，
+ * 賣出損益也不會因為股利扣過成本而變大，避免同一筆股利被算兩次。
+ */
+export function periodInvestmentPnL(trades: Trade[], method: CostMethod, ctx: MarketContext, from: ISODate, to: ISODate): PeriodInvestmentPnL {
+  const [a, b] = portfolioSeries(trades, { method, dividendReducesCost: false }, ctx, [from, to]);
+  const realizedOf = (p: PortfolioPoint) => p.realizedPlusDiv + p.dayTrade;
+  const unrealizedOf = (p: PortfolioPoint) => p.netPnL - realizedOf(p);
+  return { realized: realizedOf(b) - realizedOf(a), unrealizedChange: unrealizedOf(b) - unrealizedOf(a) };
+}
