@@ -224,7 +224,7 @@ export default function Dashboard() {
               <Money value={totals.income - totals.expense - totals.repay} colored className="font-semibold" />
             </div>
           </div>
-          <p className="mt-2 text-xs text-slate-400">結餘＝收入－支出－還款。還款是負債本金，利息已算在支出裡。</p>
+          <p className="mt-2 text-xs text-slate-400">結餘＝收入－支出－還款。還款是負債頁的還款（本金＋利息），不算支出。</p>
           {alerts.length > 0 && (
             <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
               <div className="text-xs font-medium text-slate-500">預算提醒</div>

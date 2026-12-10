@@ -3,15 +3,12 @@ import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveCo
 import TxList from '../../components/TxList';
 import { Empty, Money, MonthNav, Tabs } from '../../components/ui';
 import { useAccountsData } from '../../data/useData';
-import { debtPaymentParts } from '../../domain/budget';
 import { monthOf, today } from '../../domain/dates';
 import { fmt } from '../../format';
 import type { CategoryKind, Transaction } from '../../types';
 
 /** 圓餅圖裡「轉帳手續費」這一塊的 id（不是真的分類，不能展開） */
 const TRANSFER_FEE = '__transferFee';
-/** 圓餅圖裡「負債利息」這一塊的 id（同樣不是真的分類） */
-const DEBT_INTEREST = '__debtInterest';
 
 const COLORS = ['#0f766e', '#2563eb', '#d97706', '#db2777', '#7c3aed', '#059669', '#dc2626', '#0891b2', '#65a30d', '#9333ea', '#ea580c', '#475569'];
 
@@ -28,12 +25,9 @@ export default function StatsTab() {
   const monthTxs = useMemo(() => data.transactions.filter((t) => monthOf(t.date) === month), [data.transactions, month]);
   const income = monthTxs.filter((t) => t.type === 'income' && isTwd(t)).reduce((s, t) => s + t.amount, 0);
   // 轉帳手續費由轉出帳戶負擔，算進支出
-  // 負債還款的利息也算支出（本金不算）
-  const feeOf = (t: Transaction) => (!isTwd(t) ? 0 : t.type === 'transfer' ? (t.fee ?? 0) : 0);
-  const interestOf = (t: Transaction) => (isTwd(t) ? debtPaymentParts(t).interest : 0);
+  const feeOf = (t: Transaction) => (t.type === 'transfer' && isTwd(t) ? (t.fee ?? 0) : 0);
   const monthFees = monthTxs.reduce((s, t) => s + feeOf(t), 0);
-  const monthInterest = monthTxs.reduce((s, t) => s + interestOf(t), 0);
-  const expense = monthTxs.filter((t) => t.type === 'expense' && isTwd(t)).reduce((s, t) => s + t.amount, 0) + monthFees + monthInterest;
+  const expense = monthTxs.filter((t) => t.type === 'expense' && isTwd(t)).reduce((s, t) => s + t.amount, 0) + monthFees;
 
   // 依大類加總；點大類後展開成小類
   const pie = useMemo(() => {
@@ -49,7 +43,6 @@ export default function StatsTab() {
     const name = (id: string) => data.catById.get(id)?.name ?? '（已刪除）';
     const parents = [...byParent.entries()].map(([id, value]) => ({ id, name: name(id), value }));
     if (kind === 'expense' && monthFees > 0) parents.push({ id: TRANSFER_FEE, name: '轉帳手續費', value: monthFees });
-    if (kind === 'expense' && monthInterest > 0) parents.push({ id: DEBT_INTEREST, name: '負債利息', value: monthInterest });
     parents.sort((a, b) => b.value - a.value);
     const children = (pid: string) =>
       [...byChild.entries()]
@@ -57,7 +50,7 @@ export default function StatsTab() {
         .map(([id, value]) => ({ id, name: name(id), value }))
         .sort((a, b) => b.value - a.value);
     return { parents, children };
-  }, [monthTxs, kind, data.catById, twd, monthFees, monthInterest]);
+  }, [monthTxs, kind, data.catById, twd, monthFees]);
 
   const slices = drill ? pie.children(drill) : pie.parents;
   const sliceTotal = slices.reduce((s, x) => s + x.value, 0);
@@ -77,7 +70,7 @@ export default function StatsTab() {
       if (i === undefined) continue;
       if (t.type === 'income') out[i].收入 += t.amount;
       else if (t.type === 'expense') out[i].支出 += t.amount;
-      else out[i].支出 += feeOf(t) + interestOf(t);
+      else out[i].支出 += feeOf(t);
     }
     return out;
   }, [data.transactions, month, twd]);
@@ -162,7 +155,7 @@ export default function StatsTab() {
                     outerRadius="90%"
                     onClick={(s) => {
                       const id = (s as unknown as { id: string }).id;
-                      if (!drill && id !== TRANSFER_FEE && id !== DEBT_INTEREST) setDrill(id);
+                      if (!drill && id !== TRANSFER_FEE) setDrill(id);
                     }}
                     className={drill ? '' : 'cursor-pointer'}
                   >
@@ -179,7 +172,7 @@ export default function StatsTab() {
               {slices.map((s, i) => (
                 <button
                   key={s.id}
-                  disabled={!!drill || s.id === TRANSFER_FEE || s.id === DEBT_INTEREST}
+                  disabled={!!drill || s.id === TRANSFER_FEE}
                   onClick={() => setDrill(s.id)}
                   className="flex w-full items-center gap-2 py-2 text-left text-sm enabled:hover:bg-slate-50"
                 >

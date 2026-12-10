@@ -14,16 +14,9 @@ export function spentByCategory(transactions: Transaction[], categories: Categor
   return out;
 }
 
-/** 負債還款裡的利息（算支出）與本金（不算支出） */
-export function debtPaymentParts(t: Transaction): { interest: number; principal: number } {
-  if (t.type !== 'debtPayment') return { interest: 0, principal: 0 };
-  const interest = Math.min(t.amount, Math.max(0, t.interest ?? 0));
-  return { interest, principal: t.amount - interest };
-}
-
 /**
- * 每月收入與支出合計：轉帳手續費、負債還款的利息算支出；轉帳本身、還款本金不算。
- * repay = 負債還款的本金（總覽另外列出，不算支出）
+ * 每月收入與支出合計：轉帳手續費算支出；轉帳本身、負債還款不算。
+ * repay = 負債還款整筆金額（本金＋利息），總覽另外列出，不算支出
  */
 export function monthTotals(transactions: Transaction[], month: string): { income: number; expense: number; repay: number } {
   let income = 0;
@@ -34,11 +27,7 @@ export function monthTotals(transactions: Transaction[], month: string): { incom
     if (t.type === 'income') income += t.amount;
     else if (t.type === 'expense') expense += t.amount;
     else if (t.type === 'transfer') expense += t.fee ?? 0;
-    else if (t.type === 'debtPayment') {
-      const p = debtPaymentParts(t);
-      expense += p.interest;
-      repay += p.principal;
-    }
+    else if (t.type === 'debtPayment') repay += t.amount;
   }
   return { income, expense, repay };
 }

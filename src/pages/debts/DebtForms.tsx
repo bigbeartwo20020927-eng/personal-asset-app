@@ -175,7 +175,7 @@ export function PaymentForm({ data, debt, edit, onClose }: { data: AccountsData;
           </div>
         </div>
         <p className="text-xs text-slate-500">
-          帳戶扣 {(Number(amount) || 0).toLocaleString('zh-TW')}，負債本金減少 {principalPart.toLocaleString('zh-TW')}。利息會算進收支統計的支出，本金不算。利息請看銀行的還款明細，不填就當作整筆都是本金。
+          帳戶扣 {(Number(amount) || 0).toLocaleString('zh-TW')}，負債本金減少 {principalPart.toLocaleString('zh-TW')}。利息請看銀行的還款明細，不填就當作整筆都是本金。
         </p>
         <div className="grid grid-cols-2 gap-2">
           <div>
