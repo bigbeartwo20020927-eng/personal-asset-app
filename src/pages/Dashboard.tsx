@@ -206,7 +206,7 @@ export default function Dashboard() {
               收支統計 ›
             </Link>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-4 gap-1 text-center">
             <div>
               <div className="text-xs text-slate-500">收入</div>
               <Money value={totals.income} className="font-semibold text-emerald-600" />
@@ -215,11 +215,16 @@ export default function Dashboard() {
               <div className="text-xs text-slate-500">支出</div>
               <Money value={totals.expense} className="font-semibold text-red-600" />
             </div>
+            <Link to="/debts" className="rounded hover:bg-slate-50">
+              <div className="text-xs text-slate-500">還款</div>
+              <Money value={totals.repay} className="font-semibold text-slate-700" />
+            </Link>
             <div>
               <div className="text-xs text-slate-500">結餘</div>
-              <Money value={totals.income - totals.expense} colored className="font-semibold" />
+              <Money value={totals.income - totals.expense - totals.repay} colored className="font-semibold" />
             </div>
           </div>
+          <p className="mt-2 text-xs text-slate-400">結餘＝收入－支出－還款。還款是負債本金，利息已算在支出裡。</p>
           {alerts.length > 0 && (
             <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
               <div className="text-xs font-medium text-slate-500">預算提醒</div>

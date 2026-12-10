@@ -190,7 +190,7 @@ describe('轉帳手續費', () => {
     const ledger = buildLedger({ accounts: [bank, cash], transactions: [t], allocations: [], trades: [] });
     expect(balanceAt(ledger, 'bank', '2026-12-31')).toBe(10_000 - 1015);
     expect(balanceAt(ledger, 'cash', '2026-12-31')).toBe(1000);
-    expect(monthTotals([t], '2026-10')).toEqual({ income: 0, expense: 15 });
+    expect(monthTotals([t], '2026-10')).toEqual({ income: 0, expense: 15, repay: 0 });
   });
 });
 
@@ -303,6 +303,15 @@ describe('預算', () => {
     expect(oct.get('drink')).toBe(60);
     expect(oct.get('food')).toBe(180);
     expect(spentByCategory(txs, cats, '2026-11').size).toBe(0);
+  });
+});
+
+describe('負債還款', () => {
+  it('利息算支出，本金另外列為還款', () => {
+    const pay = tx({ type: 'debtPayment', amount: 10_000, interest: 800, debtId: 'd', date: '2026-10-10' });
+    const food = tx({ type: 'expense', amount: 3000, date: '2026-10-11' });
+    const salary = tx({ type: 'income', amount: 50_000, date: '2026-10-05' });
+    expect(monthTotals([pay, food, salary], '2026-10')).toEqual({ income: 50_000, expense: 3800, repay: 9200 });
   });
 });
 
