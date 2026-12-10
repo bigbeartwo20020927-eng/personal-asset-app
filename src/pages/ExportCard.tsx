@@ -1,6 +1,7 @@
 import { useAccountsData } from '../data/useData';
 import { tradeTitle } from '../data/useInvestments';
 import { today } from '../domain/dates';
+import { LOAN_LABEL } from '../domain/loans';
 import { useSymbols } from '../market/useMarket';
 import { table } from '../sync/localDb';
 import { COLLECTIONS, type SyncMeta } from '../types';
@@ -24,7 +25,7 @@ function toCsv(rows: (string | number | null | undefined)[][]): string {
   return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
 }
 
-const TYPE_LABEL = { income: '收入', expense: '支出', transfer: '轉帳', debtPayment: '負債還款' } as const;
+const TYPE_LABEL = { income: '收入', expense: '支出', transfer: '轉帳', debtPayment: '負債還款', loan: '個人借貸' } as const;
 
 export default function ExportCard() {
   const data = useAccountsData();
@@ -49,7 +50,7 @@ export default function ExportCard() {
 
   const exportTransactions = () => {
     const rows: (string | number | null | undefined)[][] = [
-      ['日期', '類型', '帳戶', '子帳戶', '轉入帳戶', '轉入子帳戶', '大類', '小類', '金額', '轉入金額', '轉帳手續費', '利息', '負債', '標籤', '備註'],
+      ['日期', '類型', '帳戶', '子帳戶', '轉入帳戶', '轉入子帳戶', '大類', '小類', '金額', '轉入金額', '轉帳手續費', '利息', '負債', '標籤', '備註', '借貸種類', '借貸對象'],
     ];
     for (const t of [...data.transactions].sort((a, b) => (a.date < b.date ? -1 : 1))) {
       const c = cat(t.categoryId);
@@ -69,6 +70,8 @@ export default function ExportCard() {
         t.debtId ? data.debtById.get(t.debtId)?.name : '',
         t.tags.join(' '),
         t.note,
+        t.type === 'loan' && t.loanKind ? LOAN_LABEL[t.loanKind] : '',
+        t.type === 'loan' ? (t.counterparty ?? '') : '',
       ]);
     }
     download(`收支紀錄-${stamp}.csv`, toCsv(rows), 'text/csv;charset=utf-8');

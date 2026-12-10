@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveCo
 import TxList from '../../components/TxList';
 import { Empty, Money, MonthNav, Tabs } from '../../components/ui';
 import { useAccountsData } from '../../data/useData';
+import { countsAsIncomeExpense } from '../../domain/budget';
 import { monthOf, today } from '../../domain/dates';
 import { fmt } from '../../format';
 import type { CategoryKind, Transaction } from '../../types';
@@ -21,20 +22,22 @@ export default function StatsTab() {
 
   const twd = useMemo(() => new Set(data.accounts.filter((a) => a.currency === 'TWD').map((a) => a.id)), [data.accounts]);
   const isTwd = (t: Transaction) => twd.has(t.accountId);
+  /** 算進收支的收入／支出：新台幣帳戶，而且分類沒有勾「不計入收支」（個人借貸、還款本來就不算） */
+  const counts = (t: Transaction) => isTwd(t) && countsAsIncomeExpense(t, data.catById);
 
   const monthTxs = useMemo(() => data.transactions.filter((t) => monthOf(t.date) === month), [data.transactions, month]);
-  const income = monthTxs.filter((t) => t.type === 'income' && isTwd(t)).reduce((s, t) => s + t.amount, 0);
+  const income = monthTxs.filter((t) => t.type === 'income' && counts(t)).reduce((s, t) => s + t.amount, 0);
   // 轉帳手續費由轉出帳戶負擔，算進支出
   const feeOf = (t: Transaction) => (t.type === 'transfer' && isTwd(t) ? (t.fee ?? 0) : 0);
   const monthFees = monthTxs.reduce((s, t) => s + feeOf(t), 0);
-  const expense = monthTxs.filter((t) => t.type === 'expense' && isTwd(t)).reduce((s, t) => s + t.amount, 0) + monthFees;
+  const expense = monthTxs.filter((t) => t.type === 'expense' && counts(t)).reduce((s, t) => s + t.amount, 0) + monthFees;
 
   // 依大類加總；點大類後展開成小類
   const pie = useMemo(() => {
     const byParent = new Map<string, number>();
     const byChild = new Map<string, number>();
     for (const t of monthTxs) {
-      if (t.type !== kind || !t.categoryId || !isTwd(t)) continue;
+      if (t.type !== kind || !t.categoryId || !counts(t)) continue;
       const c = data.catById.get(t.categoryId);
       const parent = c?.parentId ?? t.categoryId;
       byParent.set(parent, (byParent.get(parent) ?? 0) + t.amount);
@@ -68,18 +71,19 @@ export default function StatsTab() {
       if (!isTwd(t)) continue;
       const i = idx.get(monthOf(t.date));
       if (i === undefined) continue;
-      if (t.type === 'income') out[i].收入 += t.amount;
-      else if (t.type === 'expense') out[i].支出 += t.amount;
-      else out[i].支出 += feeOf(t);
+      if (t.type === 'transfer') out[i].支出 += feeOf(t);
+      else if (!counts(t)) continue;
+      else if (t.type === 'income') out[i].收入 += t.amount;
+      else out[i].支出 += t.amount;
     }
     return out;
-  }, [data.transactions, month, twd]);
+  }, [data.transactions, data.catById, month, twd]);
 
   // 標籤統計（全部期間）
   const tagStats = useMemo(() => {
     const m = new Map<string, { expense: number; income: number; count: number }>();
     for (const t of data.transactions) {
-      if (!isTwd(t) || (t.type !== 'expense' && t.type !== 'income')) continue;
+      if (!counts(t) || (t.type !== 'expense' && t.type !== 'income')) continue;
       for (const g of t.tags) {
         const s = m.get(g) ?? { expense: 0, income: 0, count: 0 };
         s[t.type] += t.amount;
@@ -88,7 +92,7 @@ export default function StatsTab() {
       }
     }
     return [...m.entries()].sort((a, b) => b[1].expense - a[1].expense);
-  }, [data.transactions, twd]);
+  }, [data.transactions, data.catById, twd]);
 
   return (
     <div className="space-y-4">
@@ -116,7 +120,7 @@ export default function StatsTab() {
             <Money value={income - expense} colored className="font-semibold" />
           </div>
         </div>
-        <p className="mt-2 text-center text-xs text-slate-400">只統計新台幣帳戶</p>
+        <p className="mt-2 text-center text-xs text-slate-400">只統計新台幣帳戶；個人借貸和「不計入收支」的分類不算</p>
       </div>
 
       <div className="card">

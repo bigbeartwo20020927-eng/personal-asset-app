@@ -9,6 +9,7 @@ import { useInvestments } from '../data/useInvestments';
 import { monthTotals, spentByCategory } from '../domain/budget';
 import { addDays, monthOf } from '../domain/dates';
 import { balanceAt, debtEvents } from '../domain/ledger';
+import { loanClaimEvents, loanTotals, personBalances } from '../domain/loans';
 import { netWorthAccountEvents, netWorthSeries } from '../domain/networth';
 import { periodInvestmentPnL } from '../domain/portfolio';
 import { valuesAt, type Granularity } from '../domain/series';
@@ -38,12 +39,16 @@ export default function Dashboard() {
   const twdIds = useMemo(() => new Set(twdAccounts.map((a) => a.id)), [twdAccounts]);
   const nwEvents = useMemo(() => netWorthAccountEvents(data.ledger, data.trades, twdIds), [data.ledger, data.trades, twdIds]);
   const allDebtEvents = useMemo(() => data.debts.flatMap((d) => debtEvents(d, data.transactions)), [data.debts, data.transactions]);
+  // 個人借貸（只算新台幣帳戶）：別人欠我算資產、我欠別人算負債
+  const twdLoanTxs = useMemo(() => data.transactions.filter((x) => x.type === 'loan' && twdIds.has(x.accountId)), [data.transactions, twdIds]);
+  const loanEvents = useMemo(() => loanClaimEvents(twdLoanTxs), [twdLoanTxs]);
+  const loans = useMemo(() => loanTotals(personBalances(twdLoanTxs, () => 'TWD', t)), [twdLoanTxs, t]);
 
   // 現在的數字
   const accountsNow = valuesAt(nwEvents, [t])[0] ?? 0;
   const debtsNow = valuesAt(allDebtEvents, [t])[0] ?? 0;
   const stocksNow = inv.totals.marketValue;
-  const netWorth = accountsNow + stocksNow - debtsNow;
+  const netWorth = accountsNow + stocksNow + loans.owedToMe - loans.iOwe - debtsNow;
 
   // 外幣不換算，另外列出
   const foreign = useMemo(() => {
@@ -53,8 +58,8 @@ export default function Dashboard() {
   }, [data.accounts, data.ledger, t]);
 
   const series = useMemo(
-    () => netWorthSeries({ accountEvents: nwEvents, debtEvents: allDebtEvents, trades: inv.trades, method: inv.costOpts, ctx: inv.ctx, today: t, gran }),
-    [nwEvents, allDebtEvents, inv.trades, inv.costOpts, inv.ctx, t, gran],
+    () => netWorthSeries({ accountEvents: nwEvents, debtEvents: allDebtEvents, loanEvents, trades: inv.trades, method: inv.costOpts, ctx: inv.ctx, today: t, gran }),
+    [nwEvents, allDebtEvents, loanEvents, inv.trades, inv.costOpts, inv.ctx, t, gran],
   );
   const lines: LineDef[] = LINES.filter((l) => on.has(l.key)).map((l) => ({ key: l.key, name: l.name, color: l.color, points: series.map((p) => ({ date: p.date, value: p[l.key] })) }));
 
@@ -76,7 +81,7 @@ export default function Dashboard() {
 
   // 本月收支與預算提醒（只算新台幣帳戶）
   const twdTxs = useMemo(() => data.transactions.filter((x) => twdIds.has(x.accountId)), [data.transactions, twdIds]);
-  const totals = monthTotals(twdTxs, month);
+  const totals = monthTotals(twdTxs, month, data.categories);
   const surplus = totals.income - totals.expense;
   // 本月投資損益：上個月最後一天到今天（已實現算進總結餘，未實現只供參考）
   const invPnL = useMemo(
@@ -132,6 +137,25 @@ export default function Dashboard() {
             <Money value={-debtsNow} className="font-medium" />
           </Link>
         </div>
+        {(loans.owedToMe > 0 || loans.iOwe > 0) && (
+          <Link to="/debts" className="mt-2 flex flex-wrap justify-between gap-x-4 rounded-lg bg-slate-50 px-2 py-1.5 text-sm hover:bg-slate-100">
+            <span className="text-xs text-slate-500">個人借貸</span>
+            <span className="flex gap-3">
+              {loans.owedToMe > 0 && (
+                <span>
+                  <span className="mr-1 text-xs text-slate-500">別人欠我</span>
+                  <Money value={loans.owedToMe} className="text-emerald-600" />
+                </span>
+              )}
+              {loans.iOwe > 0 && (
+                <span>
+                  <span className="mr-1 text-xs text-slate-500">我欠別人</span>
+                  <Money value={loans.iOwe} className="text-red-600" />
+                </span>
+              )}
+            </span>
+          </Link>
+        )}
         {foreign.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-x-4 text-sm text-slate-600">
             <span className="text-xs text-slate-400">外幣（不換算）</span>
