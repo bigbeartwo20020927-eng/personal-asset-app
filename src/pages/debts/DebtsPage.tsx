@@ -8,6 +8,7 @@ import { debtEvents } from '../../domain/ledger';
 import { cumulativeSeries, type Granularity } from '../../domain/series';
 import type { Debt } from '../../types';
 import { DebtForm, PaymentForm } from './DebtForms';
+import PersonalLoansCard from './PersonalLoansCard';
 
 export function debtBalance(events: { date: string; amount: number }[], upTo: string): number {
   return events.filter((e) => e.date <= upTo).reduce((s, e) => s + e.amount, 0);
@@ -52,6 +53,8 @@ export default function DebtsPage() {
         </div>
         <SeriesChart lines={[{ key: 'debt', name: '負債', color: '#dc2626', points: series }]} granularity={gran} area />
       </div>
+
+      <PersonalLoansCard data={data} />
 
       {rows.length === 0 ? (
         <div className="card">

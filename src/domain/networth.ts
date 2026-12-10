@@ -26,16 +26,20 @@ export interface NetWorthPoint {
   accounts: number;
   investments: number;
   debts: number;
+  /** 個人借貸：對方欠我 − 我欠對方 */
+  loans: number;
   netWorth: number;
 }
 
 /**
- * 淨資產曲線（新台幣）= 帳戶合計 + 股票市值 − 負債。
+ * 淨資產曲線（新台幣）= 帳戶合計 + 股票市值 + 個人借貸淨額 − 負債。
  * 從所有資料中最早的一筆的前一天（0）開始。
  */
 export function netWorthSeries(input: {
   accountEvents: DatedAmount[];
   debtEvents: DatedAmount[];
+  /** 個人借貸（對方欠我為正） */
+  loanEvents?: DatedAmount[];
   trades: Trade[];
   method: CostMethod | CostOptions;
   ctx: MarketContext;
@@ -52,6 +56,7 @@ export function netWorthSeries(input: {
   const dates = sampleDates(first, input.today, input.gran);
   const acc = valuesAt(input.accountEvents, dates);
   const debt = valuesAt(input.debtEvents, dates);
+  const loans = valuesAt(input.loanEvents ?? [], dates);
   const inv = portfolioSeries(input.trades, input.method, input.ctx, dates);
   return dates.map((date, i) => {
     const investments = Math.round(inv[i]?.marketValue ?? 0);
@@ -60,7 +65,8 @@ export function netWorthSeries(input: {
       accounts: acc[i],
       investments,
       debts: debt[i],
-      netWorth: Math.round(acc[i] + investments - debt[i]),
+      loans: loans[i],
+      netWorth: Math.round(acc[i] + investments + loans[i] - debt[i]),
     };
   });
 }

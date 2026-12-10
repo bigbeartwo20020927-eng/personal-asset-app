@@ -8,6 +8,7 @@ import { settledRows, settlementSummary } from './settlement';
 import { cumulativeSeries, sampleDates } from './series';
 import { balanceAt, buildLedger, debtEvents, minSubBalances } from './ledger';
 import { monthTotals, spentByCategory } from './budget';
+import { loanClaimEvents, loanTotals, personBalances } from './loans';
 import { xirr } from './xirr';
 import { trade, tx } from './testUtils';
 import type { Account, Allocation, Category } from '../types';
@@ -306,6 +307,56 @@ describe('預算', () => {
   });
 });
 
+describe('不計入收支的分類', () => {
+  it('勾選的小類、以及勾選大類底下的小類，不算收支和預算', () => {
+    const cats: Category[] = [cat('food', null), cat('lunch', 'food'), cat('deposit', 'food', true), cat('temp', null, true), cat('agent', 'temp')];
+    const txs = [
+      tx({ type: 'expense', amount: 200, date: '2026-10-02', categoryId: 'lunch' }),
+      tx({ type: 'expense', amount: 5000, date: '2026-10-02', categoryId: 'deposit' }),
+      tx({ type: 'expense', amount: 300, date: '2026-10-03', categoryId: 'agent' }),
+    ];
+    expect(monthTotals(txs, '2026-10', cats)).toEqual({ income: 0, expense: 200, repay: 0 });
+    const spent = spentByCategory(txs, cats, '2026-10');
+    expect(spent.get('food')).toBe(200);
+    expect(spent.has('deposit')).toBe(false);
+    expect(spent.has('temp')).toBe(false);
+  });
+});
+
+describe('個人借貸', () => {
+  const txs = [
+    tx({ type: 'loan', loanKind: 'lend', counterparty: '女朋友', amount: 500, date: '2026-10-02' }),
+    tx({ type: 'loan', loanKind: 'collect', counterparty: '女朋友', amount: 500, date: '2026-10-03' }),
+    tx({ type: 'loan', loanKind: 'lend', counterparty: '小明', amount: 300, date: '2026-10-05' }),
+    tx({ type: 'loan', loanKind: 'borrow', counterparty: '媽媽', amount: 10_000, date: '2026-10-06' }),
+    tx({ type: 'loan', loanKind: 'repay', counterparty: '媽媽', amount: 4000, date: '2026-10-20' }),
+  ];
+
+  it('不算收入或支出，但帳戶餘額照樣變動', () => {
+    expect(monthTotals(txs, '2026-10')).toEqual({ income: 0, expense: 0, repay: 0 });
+    const ledger = buildLedger({ accounts: [account('bank', 0)], transactions: txs, allocations: [], trades: [] });
+    expect(balanceAt(ledger, 'bank', '2026-12-31')).toBe(-500 + 500 - 300 + 10_000 - 4000);
+  });
+
+  it('每個人的餘額：正數欠我、負數我欠，結清的是 0', () => {
+    const b = personBalances(txs, () => 'TWD');
+    expect(b.map((x) => [x.person, x.amount])).toEqual([
+      ['小明', 300],
+      ['女朋友', 0],
+      ['媽媽', -6000],
+    ]);
+    expect(loanTotals(b)).toEqual({ owedToMe: 300, iOwe: 6000 });
+    expect(loanTotals(personBalances(txs, () => 'TWD', '2026-10-10'))).toEqual({ owedToMe: 300, iOwe: 10_000 });
+  });
+
+  it('淨資產：借出或借入都不改變淨資產（現金和欠款互相抵銷）', () => {
+    const ledger = buildLedger({ accounts: [account('bank', 0)], transactions: txs, allocations: [], trades: [] });
+    const cash = balanceAt(ledger, 'bank', '2026-12-31');
+    const claims = loanClaimEvents(txs).reduce((s, e) => s + e.amount, 0);
+    expect(cash + claims).toBe(0);
+  });
+});
+
 describe('負債還款', () => {
   it('整筆還款（本金＋利息）列為還款，不算支出', () => {
     const pay = tx({ type: 'debtPayment', amount: 10_000, interest: 800, debtId: 'd', date: '2026-10-10' });
@@ -337,6 +388,6 @@ function account(id: string, initial: number): Account {
   };
 }
 
-function cat(id: string, parentId: string | null): Category {
-  return { id, version: 1, updatedAt: 0, deleted: false, name: id, kind: 'expense', parentId, order: 0 };
+function cat(id: string, parentId: string | null, uncounted?: boolean): Category {
+  return { id, version: 1, updatedAt: 0, deleted: false, name: id, kind: 'expense', parentId, order: 0, uncounted };
 }
