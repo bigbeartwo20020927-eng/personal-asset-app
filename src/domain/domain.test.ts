@@ -191,7 +191,7 @@ describe('轉帳手續費', () => {
     const ledger = buildLedger({ accounts: [bank, cash], transactions: [t], allocations: [], trades: [] });
     expect(balanceAt(ledger, 'bank', '2026-12-31')).toBe(10_000 - 1015);
     expect(balanceAt(ledger, 'cash', '2026-12-31')).toBe(1000);
-    expect(monthTotals([t], '2026-10')).toEqual({ income: 0, expense: 15 });
+    expect(monthTotals([t], '2026-10')).toEqual({ income: 0, expense: 15, repay: 0 });
   });
 });
 
@@ -315,7 +315,7 @@ describe('不計入收支的分類', () => {
       tx({ type: 'expense', amount: 5000, date: '2026-10-02', categoryId: 'deposit' }),
       tx({ type: 'expense', amount: 300, date: '2026-10-03', categoryId: 'agent' }),
     ];
-    expect(monthTotals(txs, '2026-10', cats)).toEqual({ income: 0, expense: 200 });
+    expect(monthTotals(txs, '2026-10', cats)).toEqual({ income: 0, expense: 200, repay: 0 });
     const spent = spentByCategory(txs, cats, '2026-10');
     expect(spent.get('food')).toBe(200);
     expect(spent.has('deposit')).toBe(false);
@@ -333,7 +333,7 @@ describe('個人借貸', () => {
   ];
 
   it('不算收入或支出，但帳戶餘額照樣變動', () => {
-    expect(monthTotals(txs, '2026-10')).toEqual({ income: 0, expense: 0 });
+    expect(monthTotals(txs, '2026-10')).toEqual({ income: 0, expense: 0, repay: 0 });
     const ledger = buildLedger({ accounts: [account('bank', 0)], transactions: txs, allocations: [], trades: [] });
     expect(balanceAt(ledger, 'bank', '2026-12-31')).toBe(-500 + 500 - 300 + 10_000 - 4000);
   });
@@ -354,6 +354,15 @@ describe('個人借貸', () => {
     const cash = balanceAt(ledger, 'bank', '2026-12-31');
     const claims = loanClaimEvents(txs).reduce((s, e) => s + e.amount, 0);
     expect(cash + claims).toBe(0);
+  });
+});
+
+describe('負債還款', () => {
+  it('整筆還款（本金＋利息）列為還款，不算支出', () => {
+    const pay = tx({ type: 'debtPayment', amount: 10_000, interest: 800, debtId: 'd', date: '2026-10-10' });
+    const food = tx({ type: 'expense', amount: 3000, date: '2026-10-11' });
+    const salary = tx({ type: 'income', amount: 50_000, date: '2026-10-05' });
+    expect(monthTotals([pay, food, salary], '2026-10')).toEqual({ income: 50_000, expense: 3000, repay: 10_000 });
   });
 });
 

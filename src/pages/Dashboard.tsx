@@ -82,7 +82,7 @@ export default function Dashboard() {
   // 本月收支與預算提醒（只算新台幣帳戶）
   const twdTxs = useMemo(() => data.transactions.filter((x) => twdIds.has(x.accountId)), [data.transactions, twdIds]);
   const totals = monthTotals(twdTxs, month, data.categories);
-  const surplus = totals.income - totals.expense;
+  const surplus = totals.income - totals.expense - totals.repay;
   // 本月投資損益：上個月最後一天到今天（已實現算進總結餘，未實現只供參考）
   const invPnL = useMemo(
     () => (inv.trades.length > 0 ? periodInvestmentPnL(inv.trades, inv.method, inv.ctx, addDays(`${month}-01`, -1), t) : null),
@@ -237,7 +237,7 @@ export default function Dashboard() {
               收支統計 ›
             </Link>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-4 gap-1 text-center">
             <div>
               <div className="text-xs text-slate-500">收入</div>
               <Money value={totals.income} className="font-semibold text-emerald-600" />
@@ -246,11 +246,16 @@ export default function Dashboard() {
               <div className="text-xs text-slate-500">支出</div>
               <Money value={totals.expense} className="font-semibold text-red-600" />
             </div>
+            <Link to="/debts" className="rounded hover:bg-slate-50">
+              <div className="text-xs text-slate-500">還款</div>
+              <Money value={totals.repay} className="font-semibold text-slate-700" />
+            </Link>
             <div>
-              <div className="text-xs text-slate-500">{invPnL ? '收支結餘' : '結餘'}</div>
+              <div className="text-xs text-slate-500">結餘</div>
               <Money value={surplus} colored className="font-semibold" />
             </div>
           </div>
+          <p className="mt-2 text-xs text-slate-400">結餘＝收入－支出－還款。還款是負債頁的還款（本金＋利息），不算支出。</p>
           {invPnL && (
             <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
               <Link to="/investments" className="flex justify-between hover:text-teal-700">
