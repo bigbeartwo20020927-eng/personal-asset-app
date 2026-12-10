@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeCloses, missingRange, PriceSeries, type PriceYearDoc } from './prices';
 import type { LedgerEvent } from './ledger';
 import { netWorthAccountEvents, netWorthSeries } from './networth';
-import { portfolioSeries } from './portfolio';
+import { periodInvestmentPnL, portfolioSeries } from './portfolio';
 import { trade } from './testUtils';
 
 describe('股價快取', () => {
@@ -95,5 +95,31 @@ describe('投資曲線', () => {
     // 淨未實現要扣預估賣出手續費 997 與證交稅 2,100
     expect(last.netPnL).toBe(700_000 - 997 - 2100 - 550_000 + 150_000 + 5000);
     expect(last.bySymbol['2330']).toBe(700_000);
+  });
+});
+
+describe('總覽的本月投資損益', () => {
+  const prices = new PriceSeries([
+    { id: 'a', symbol: '2330', year: 2026, closes: { '09-30': 110, '10-15': 90, '10-31': 80 }, coveredFrom: '2026-09-01', coveredTo: '2026-10-31', updatedAt: 0 },
+  ]);
+  // 手續費 0，只有證交稅 0.3%
+  const ctx = { priceOf: () => prices, brokerOf: () => ({ feeDiscount: 0, minFee: 0, minFeeOddLot: 0 }), isETF: () => false };
+  const trades = [
+    trade({ kind: 'buy', symbol: '2330', shares: 1000, price: 100, tradeDate: '2026-09-10' }),
+    trade({ kind: 'cashDividend', symbol: '2330', amount: 2000, fee: 10, exDate: '2026-09-20', tradeDate: '2026-10-08' }),
+    trade({ kind: 'sell', symbol: '2330', shares: 500, price: 90, tradeDate: '2026-10-15' }),
+    trade({ kind: 'dayTrade', symbol: '2317', shares: 1000, price: 100, sellPrice: 101, tradeDate: '2026-10-20' }),
+  ];
+
+  it('已實現 = 賣出損益 + 當沖 + 股利（扣入帳手續費），股利不會因含息成本被算兩次', () => {
+    const r = periodInvestmentPnL(trades, 'avg', ctx, '2026-09-30', '2026-10-31');
+    // 賣出：45,000 − 成本 50,000 = −5,000；股利 2,000 − 10；當沖 101,000 − 100,000（測試資料沒填稅）
+    expect(r.realized).toBe(-5000 + 1990 + 1000);
+    // 未實現：9/30 為 110,000 − 稅 330 − 100,000 = 9,670；10/31 為 40,000 − 稅 120 − 50,000 = −10,120
+    expect(r.unrealizedChange).toBe(-10120 - 9670);
+  });
+
+  it('期間外的紀錄不算進已實現', () => {
+    expect(periodInvestmentPnL(trades, 'avg', ctx, '2026-10-19', '2026-10-31').realized).toBe(1000);
   });
 });
