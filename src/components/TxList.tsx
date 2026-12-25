@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { accountLabel, categoryLabel, type AccountsData } from '../data/useData';
 import { tradeTitle } from '../data/useInvestments';
 import { isUncountedCategory } from '../domain/budget';
+import { categoryIcon, FIXED_ICONS } from '../domain/categoryIcons';
 import { LOAN_LABEL, loanCashSign } from '../domain/loans';
 import type { AccountTradeRow } from '../domain/settlement';
 import { tradeCashFlow } from '../domain/trades';
@@ -10,6 +11,15 @@ import { useSymbols } from '../market/useMarket';
 import type { Trade, Transaction } from '../types';
 import { useTxForm } from './TransactionForm';
 import { Empty, Money } from './ui';
+
+/** 每一列最前面的圖示 */
+function RowIcon({ icon }: { icon: string }) {
+  return (
+    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-lg">
+      {icon}
+    </span>
+  );
+}
 
 /**
  * 交易列表，依日期分組。
@@ -61,6 +71,7 @@ export default function TxList({
       const t = r.trade;
       return (
         <button key={t.id} onClick={() => onTrade?.(t)} className="flex w-full items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-slate-50">
+          <RowIcon icon={FIXED_ICONS.dividend} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium">股利：{stockName(t.symbol)}</div>
             <div className="truncate text-xs text-slate-500">
@@ -76,6 +87,7 @@ export default function TxList({
     return (
       <div key={key}>
         <button onClick={() => toggle(key)} className="flex w-full items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-slate-50">
+          <RowIcon icon={FIXED_ICONS.settlement} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium">證券交割</div>
             <div className="truncate text-xs text-slate-500">
@@ -85,7 +97,7 @@ export default function TxList({
           <Money value={r.net} colored className="text-sm font-medium" />
         </button>
         {open && (
-          <div className="mb-1 ml-3 border-l-2 border-slate-100 pl-3">
+          <div className="mb-1 ml-5 border-l-2 border-slate-100 pl-3">
             {r.trades.map((t) => (
               <button key={t.id} onClick={() => onTrade?.(t)} className="flex w-full items-center justify-between gap-2 py-1.5 text-left text-xs hover:bg-slate-50">
                 <span className="min-w-0 truncate">
@@ -121,6 +133,9 @@ export default function TxList({
     return { value: -(t.amount + (t.fee ?? 0)), currency: fromCur };
   };
 
+  const iconOf = (t: Transaction) =>
+    t.type === 'income' || t.type === 'expense' ? categoryIcon(data.catById, data.catById.get(t.categoryId ?? '')) : FIXED_ICONS[t.type];
+
   const title = (t: Transaction) => {
     if (t.type === 'transfer') {
       const from = accountLabel(data.accountById.get(t.accountId), t.subAccountId ? data.subById.get(t.subAccountId) : null);
@@ -144,6 +159,7 @@ export default function TxList({
             const a = amountFor(t);
             return (
               <button key={t.id} onClick={() => openTx({ edit: t })} className="flex w-full items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-slate-50">
+                <RowIcon icon={iconOf(t)} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{title(t)}</div>
                   <div className="truncate text-xs text-slate-500">

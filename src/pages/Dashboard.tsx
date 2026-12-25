@@ -7,6 +7,7 @@ import { Empty, Money, ProgressBar } from '../components/ui';
 import { useAccountsData } from '../data/useData';
 import { useInvestments } from '../data/useInvestments';
 import { monthTotals, spentByCategory } from '../domain/budget';
+import { categoryIcon } from '../domain/categoryIcons';
 import { addDays, monthOf } from '../domain/dates';
 import { balanceAt, debtEvents } from '../domain/ledger';
 import { loanClaimEvents, loanTotals, personBalances } from '../domain/loans';
@@ -279,7 +280,9 @@ export default function Dashboard() {
               {alerts.map((a) => (
                 <div key={a.cat!.id} className="text-sm">
                   <div className="mb-0.5 flex justify-between">
-                    <span>{a.cat!.name}</span>
+                    <span>
+                      <span aria-hidden>{categoryIcon(data.catById, a.cat)}</span> {a.cat!.name}
+                    </span>
                     <span className={a.spent > a.budget ? 'text-red-600' : 'text-amber-600'}>
                       {a.spent.toLocaleString('zh-TW')} / {a.budget.toLocaleString('zh-TW')}
                       {a.spent > a.budget ? '（超支）' : ''}

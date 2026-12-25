@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
+import IconPicker from '../components/IconPicker';
 import Modal from '../components/Modal';
 import { useAction } from '../components/Toast';
+import { categoryIcon } from '../domain/categoryIcons';
 import { useCol } from '../hooks';
 import { commit, commitInChunks, createOp, deleteOp, updateOp, type WriteOp } from '../sync/write';
 import type { Category, CategoryKind } from '../types';
@@ -21,6 +23,7 @@ export default function CategoryManager() {
   const [kind, setKind] = useState<CategoryKind>('expense');
   const [editing, setEditing] = useState<Editing>(null);
   const [name, setName] = useState('');
+  const [icon, setIcon] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState('');
   const [uncounted, setUncounted] = useState(false);
 
@@ -32,6 +35,8 @@ export default function CategoryManager() {
     }));
   }, [categories, kind]);
 
+  const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+
   const usage = (catId: string) =>
     transactions.filter((t) => t.categoryId === catId).length + templates.filter((t) => t.categoryId === catId).length;
 
@@ -39,6 +44,7 @@ export default function CategoryManager() {
     setEditing(e);
     setName(e?.mode === 'edit' ? e.cat.name : '');
     setUncounted(e?.mode === 'edit' ? !!e.cat.uncounted : false);
+    setIcon(e?.mode === 'edit' ? (e.cat.icon ?? null) : null);
     setMoveTo('');
   };
   const close = () => setEditing(null);
@@ -48,12 +54,12 @@ export default function CategoryManager() {
     if (!n || !editing) return;
     let op: WriteOp;
     if (editing.mode === 'addParent') {
-      op = createOp('categories', { name: n, kind, parentId: null, order: groups.length, uncounted });
+      op = createOp('categories', { name: n, kind, parentId: null, order: groups.length, uncounted, icon });
     } else if (editing.mode === 'addChild') {
       const siblings = categories.filter((c) => c.parentId === editing.parent.id);
-      op = createOp('categories', { name: n, kind, parentId: editing.parent.id, order: siblings.length, uncounted });
+      op = createOp('categories', { name: n, kind, parentId: editing.parent.id, order: siblings.length, uncounted, icon });
     } else {
-      op = updateOp('categories', editing.cat, { name: n, uncounted });
+      op = updateOp('categories', editing.cat, { name: n, uncounted, icon });
     }
     if (await act(() => commit([op]))) close();
   };
@@ -91,6 +97,7 @@ export default function CategoryManager() {
   const moveTargets = editingCat
     ? categories.filter((c) => c.kind === editingCat.kind && c.parentId !== null && c.id !== editingCat.id)
     : [];
+  const parentId = editing?.mode === 'addChild' ? editing.parent.id : (editingCat?.parentId ?? null);
   const parentName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? '';
 
   return (
@@ -115,7 +122,7 @@ export default function CategoryManager() {
           <div key={parent.id}>
             <div className="mb-2 flex items-center justify-between">
               <button className="font-medium text-slate-700 hover:text-teal-700" onClick={() => open({ mode: 'edit', cat: parent })}>
-                {parent.name}
+                <span aria-hidden>{categoryIcon(catById, parent)}</span> {parent.name}
                 {parent.uncounted && <span className="ml-1.5 text-xs font-normal text-slate-400">不計入收支</span>}
               </button>
               <button className="text-sm text-teal-700 hover:underline" onClick={() => open({ mode: 'addChild', parent })}>
@@ -125,7 +132,7 @@ export default function CategoryManager() {
             <div className="flex flex-wrap gap-2">
               {children.map((c) => (
                 <button key={c.id} onClick={() => open({ mode: 'edit', cat: c })} className="rounded-full bg-slate-100 px-3 py-1 text-sm hover:bg-slate-200">
-                  {c.name}
+                  <span aria-hidden>{categoryIcon(catById, c)}</span> {c.name}
                   {c.uncounted && !parent.uncounted && <span className="ml-1 text-xs text-slate-400">不計入</span>}
                 </button>
               ))}
@@ -154,8 +161,13 @@ export default function CategoryManager() {
       >
         <label className="label">名稱</label>
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus={canAutoFocus} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        <IconPicker
+          key={editingCat?.id ?? editing?.mode}
+          value={icon}
+          auto={categoryIcon(catById, { name, icon: null, parentId })}
+          onChange={setIcon}
+        />
         {(() => {
-          const parentId = editing?.mode === 'addChild' ? editing.parent.id : (editingCat?.parentId ?? null);
           const parentUncounted = !!parentId && !!categories.find((c) => c.id === parentId)?.uncounted;
           return (
             <label className="mt-3 flex items-start gap-2 text-sm">

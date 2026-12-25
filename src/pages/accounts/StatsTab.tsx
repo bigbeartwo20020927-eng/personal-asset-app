@@ -4,6 +4,7 @@ import TxList from '../../components/TxList';
 import { Empty, Money, MonthNav, Tabs } from '../../components/ui';
 import { useAccountsData } from '../../data/useData';
 import { countsAsIncomeExpense } from '../../domain/budget';
+import { categoryIcon, FIXED_ICONS } from '../../domain/categoryIcons';
 import { monthOf, today } from '../../domain/dates';
 import { fmt } from '../../format';
 import type { CategoryKind, Transaction } from '../../types';
@@ -172,7 +173,7 @@ export default function StatsTab() {
               </ResponsiveContainer>
             </div>
             <div className="divide-y divide-slate-100">
-              {drill && <div className="pb-2 text-sm font-medium">{data.catById.get(drill)?.name}</div>}
+              {drill && <div className="pb-2 text-sm font-medium"><span aria-hidden>{categoryIcon(data.catById, data.catById.get(drill))}</span> {data.catById.get(drill)?.name}</div>}
               {slices.map((s, i) => (
                 <button
                   key={s.id}
@@ -181,7 +182,9 @@ export default function StatsTab() {
                   className="flex w-full items-center gap-2 py-2 text-left text-sm enabled:hover:bg-slate-50"
                 >
                   <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: COLORS[i % COLORS.length] }} />
-                  <span className="flex-1">{s.name}</span>
+                  <span className="flex-1">
+                    <span aria-hidden>{s.id === TRANSFER_FEE ? FIXED_ICONS.transfer : categoryIcon(data.catById, data.catById.get(s.id))}</span> {s.name}
+                  </span>
                   <span className="text-xs text-slate-400">{((s.value / sliceTotal) * 100).toFixed(1)}%</span>
                   <Money value={s.value} className="w-24 text-right" />
                 </button>

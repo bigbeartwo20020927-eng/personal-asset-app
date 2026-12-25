@@ -4,6 +4,7 @@ import { useAction } from '../../components/Toast';
 import { Money, MonthNav, ProgressBar } from '../../components/ui';
 import { useAccountsData } from '../../data/useData';
 import { spentByCategory } from '../../domain/budget';
+import { categoryIcon } from '../../domain/categoryIcons';
 import { monthOf, today } from '../../domain/dates';
 import { useCol } from '../../hooks';
 import { commit, createOp, deleteOp, updateOp } from '../../sync/write';
@@ -65,7 +66,9 @@ export default function BudgetTab() {
                 {expanded.has(c.id) ? '▾' : '▸'}
               </button>
             )}
-            <span className={child ? '' : 'font-medium'}>{c.name}</span>
+            <span className={child ? '' : 'font-medium'}>
+              <span aria-hidden>{categoryIcon(data.catById, c)}</span> {c.name}
+            </span>
           </span>
           <button onClick={() => open(c)} className="text-right hover:text-teal-700">
             <Money value={s} />

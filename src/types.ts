@@ -58,6 +58,8 @@ export interface Category extends SyncMeta {
   order: number;
   /** 不計入收支（例如押金、代收代付）：錢照樣進出帳戶，但不算收入、支出、結餘和預算。大類勾選時底下的小類都不計入 */
   uncounted?: boolean;
+  /** 自己選的圖示（表情符號）；null 或沒有 = 依名稱自動配 */
+  icon?: string | null;
 }
 
 export type TransactionType = 'income' | 'expense' | 'transfer' | 'debtPayment' | 'loan';
