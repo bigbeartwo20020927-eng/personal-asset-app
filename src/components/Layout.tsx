@@ -22,13 +22,14 @@ function Icon({ d }: { d: string }) {
 }
 
 export default function Layout() {
-  const online = useOnline();
   const { state } = useAuth();
+  const offlineView = state.status === 'ready' && state.offline;
+  const online = useOnline() && !offlineView;
   const syncError = state.status === 'ready' ? state.sync.error : null;
   const { openTx } = useTxForm();
   const location = useLocation();
   // 開啟 APP、或買賣紀錄變動時，在背景補齊股價
-  useAutoFillPrices();
+  useAutoFillPrices(online);
 
   return (
     <div className="min-h-dvh md:flex">
@@ -56,7 +57,7 @@ export default function Layout() {
       </aside>
 
       <main className="min-w-0 flex-1 pb-20 md:pb-6">
-        {!online && <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-800">目前沒有網路，可以瀏覽但無法修改資料</div>}
+        {!online && <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-800">{offlineView ? '目前連不上雲端，顯示的是上次同步的資料，可以瀏覽但無法修改' : '目前沒有網路，可以瀏覽但無法修改資料'}</div>}
         {syncError && <div className="bg-red-100 px-4 py-2 text-center text-sm text-red-700">{syncError}</div>}
         <div className="mx-auto max-w-5xl px-4 py-4 md:px-6 md:py-6">
           <ErrorBoundary resetKey={location.pathname}>

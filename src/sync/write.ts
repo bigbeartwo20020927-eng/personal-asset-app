@@ -36,6 +36,12 @@ export function setWriteUser(uid: string | null) {
   currentUid = uid;
 }
 
+/** 離線顯示期間（還沒重新確認權限、還沒同步完）一律不能修改 */
+let offlineView = false;
+export function setWriteOffline(v: boolean) {
+  offlineView = v;
+}
+
 function uid(): string {
   if (!currentUid) throw new Error('尚未登入');
   return currentUid;
@@ -52,7 +58,7 @@ export function newId(): string {
 export async function commit(ops: WriteOp[]): Promise<void> {
   if (ops.length === 0) return;
   if (ops.length > MAX_OPS) throw new Error(`一次最多修改 ${MAX_OPS} 筆資料`);
-  if (typeof navigator !== 'undefined' && !navigator.onLine) throw new OfflineError();
+  if (offlineView || (typeof navigator !== 'undefined' && !navigator.onLine)) throw new OfflineError();
   const u = uid();
   const refs = ops.map((op) => doc(fs(), 'users', u, op.col, op.id));
 
