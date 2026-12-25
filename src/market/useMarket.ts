@@ -99,20 +99,21 @@ export function useFillStatus(): FillStatus {
   return s;
 }
 
-/** 放在 APP 最外層：開啟時、以及買賣紀錄變動時，在背景自動補齊股價 */
-export function useAutoFillPrices(): void {
+/** 放在 APP 最外層：開啟時、買賣紀錄變動時、以及網路恢復時，在背景自動補齊股價 */
+export function useAutoFillPrices(online: boolean): void {
   const trades = useCol('trades');
   const symbols = useSymbols();
   // 只有「股票清單」或「每支股票的起始日」改變時才需要重新檢查
   const key = useMemo(() => [...priceNeeds(trades).entries()].sort().map((e) => e.join(':')).join('|'), [trades]);
   useEffect(() => {
-    if (!key) return;
+    // 離線時不要嘗試，否則會用掉「一小時最多自動查一次」的額度，連上網路後反而不更新
+    if (!key || !online) return;
     const needs = new Map(key.split('|').map((s) => s.split(':') as [string, string]));
     const timer = setTimeout(() => {
       ensurePrices(needs, (code) => (symbols.get(code)?.market ?? 'TWSE') === 'TWSE');
     }, 800);
     return () => clearTimeout(timer);
-  }, [key, symbols]);
+  }, [key, symbols, online]);
 }
 
 /** 刷新按鈕 */

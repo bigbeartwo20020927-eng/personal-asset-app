@@ -5,7 +5,7 @@ import { clearLocal, getMeta, LOCAL_FORMAT, setMeta, table } from './localDb';
 
 /** 每次同步往回多查的重疊區間，避免幾乎同時寫入的資料被漏掉 */
 const OVERLAP_MS = 60_000;
-/** 超過這麼久沒同步，就清空本機重新下載（確保刪除標記一定會被收到） */
+/** 超過這麼久沒同步，就重新下載全部資料（確保刪除標記一定會被收到） */
 const STALE_MS = 90 * 86_400_000;
 
 export function fromFirestore<T extends SyncMeta>(id: string, data: DocumentData): T {
@@ -70,10 +70,9 @@ export class SyncEngine {
   private async subscribe(col: CollectionName): Promise<void> {
     const metaKey = `lastSync:${col}`;
     let lastSync = (await getMeta<number>(metaKey)) ?? 0;
-    if (lastSync > 0 && Date.now() - lastSync > STALE_MS) {
-      await table(col).clear();
-      lastSync = 0;
-    }
+    // 重新下載時，等雲端回應後才移除本機多出來的資料；先清空的話，途中斷網就什麼都看不到
+    let fullReload = lastSync > 0 && Date.now() - lastSync > STALE_MS;
+    if (fullReload) lastSync = 0;
     const since = Timestamp.fromMillis(Math.max(0, lastSync - OVERLAP_MS));
     const q = query(collection(fs(), 'users', this.uid, col), where('updatedAt', '>', since));
 
@@ -94,7 +93,10 @@ export class SyncEngine {
           if (item.deleted) dels.push(item.id);
           else puts.push(item);
         }
+        const keep = fullReload && !snap.metadata.fromCache ? new Set(snap.docs.map((d) => d.id)) : null;
+        if (keep) fullReload = false;
         await t.db.transaction('rw', t, async () => {
+          if (keep) dels.push(...(await t.toCollection().primaryKeys()).filter((id) => !keep.has(id)));
           if (dels.length) await t.bulkDelete(dels);
           if (puts.length) {
             // 只接受版本不比本機舊的資料（重疊區間可能收到重複的）
