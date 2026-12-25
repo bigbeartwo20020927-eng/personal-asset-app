@@ -2,11 +2,15 @@ import { useState } from 'react';
 import Modal from '../../components/Modal';
 import { useAction, useToast } from '../../components/Toast';
 import { subsOf, type AccountsData } from '../../data/useData';
+import { hasFutureEvents } from '../../domain/archive';
 import { today } from '../../domain/dates';
+import { balanceAt } from '../../domain/ledger';
+import { round2 } from '../../domain/series';
 import { ACCOUNT_TYPE_LABEL, CURRENCIES, roundTo } from '../../format';
 import { commit, createOp, deleteOp, updateOp } from '../../sync/write';
 import type { Account, AccountType, DocData } from '../../types';
 import { canAutoFocus } from '../../touchFocus';
+import ArchiveForm from './ArchiveForm';
 
 export default function AccountForm({ data, edit, onClose }: { data: AccountsData; edit?: Account; onClose: () => void }) {
   const act = useAction();
@@ -23,6 +27,7 @@ export default function AccountForm({ data, edit, onClose }: { data: AccountsDat
   const [minFeeOddLot, setMinFeeOddLot] = useState(edit ? String(edit.minFeeOddLot) : '1');
   const [settleSub, setSettleSub] = useState<string | null>(edit?.settleSubAccountId ?? null);
   const [busy, setBusy] = useState(false);
+  const [archiving, setArchiving] = useState(false);
 
   const subs = edit ? subsOf(data.subAccounts, edit.id) : [];
   const hasRecords =
@@ -57,6 +62,11 @@ export default function AccountForm({ data, edit, onClose }: { data: AccountsDat
 
   const toggleArchive = async () => {
     if (!edit) return;
+    if (!edit.archived) {
+      const t = today();
+      if (hasFutureEvents(data.ledger, edit.id, t)) return toast('這個帳戶還有今天以後才入帳或扣款的紀錄（例如待交割股款），請等完成後再封存', 'error');
+      if (round2(balanceAt(data.ledger, edit.id, t)) !== 0) return setArchiving(true);
+    }
     const ok = await act(() => commit([updateOp('accounts', edit, { archived: !edit.archived })]), edit.archived ? '已取消封存' : '已封存');
     if (ok) onClose();
   };
@@ -67,6 +77,8 @@ export default function AccountForm({ data, edit, onClose }: { data: AccountsDat
     const ok = await act(() => commit([deleteOp('accounts', edit)]), '已刪除');
     if (ok) onClose();
   };
+
+  if (edit && archiving) return <ArchiveForm data={data} account={edit} onBack={() => setArchiving(false)} onDone={onClose} />;
 
   return (
     <Modal open title={edit ? '編輯帳戶' : '新增帳戶'} onClose={onClose}>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { GranularityPicker, SeriesChart } from '../../components/SeriesChart';
 import { Empty, Money } from '../../components/ui';
 import { subsOf, useAccountsData } from '../../data/useData';
+import { accountTotals } from '../../domain/archive';
 import { today } from '../../domain/dates';
 import { balanceAt } from '../../domain/ledger';
 import { cumulativeSeries, type Granularity } from '../../domain/series';
@@ -20,14 +21,13 @@ export default function AccountList() {
 
   const balance = (a: Account) => balanceAt(data.ledger, a.id, t);
 
-  // 外幣不換算：台幣合計之外，依幣別另外列出
-  const totals = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const a of data.accounts) m.set(a.currency, (m.get(a.currency) ?? 0) + balanceAt(data.ledger, a.id, t));
-    return m;
-  }, [data.accounts, data.ledger, t]);
+  // 外幣不換算：台幣合計之外，依幣別另外列出；已封存的帳戶不算
+  const totals = useMemo(() => accountTotals(data.accounts, data.ledger, t), [data.accounts, data.ledger, t]);
 
-  const twdIds = useMemo(() => new Set(data.accounts.filter((a) => a.currency === 'TWD').map((a) => a.id)), [data.accounts]);
+  const twdIds = useMemo(
+    () => new Set(data.accounts.filter((a) => a.currency === 'TWD' && totals.curveIds.has(a.id)).map((a) => a.id)),
+    [data.accounts, totals],
+  );
   const totalSeries = useMemo(
     () => cumulativeSeries(data.ledger.filter((e) => twdIds.has(e.accountId)), t, gran),
     [data.ledger, twdIds, t, gran],
@@ -92,15 +92,23 @@ export default function AccountList() {
       <div className="card">
         <div className="text-sm text-slate-500">所有帳戶合計（新台幣）</div>
         <div className="mt-1 text-2xl font-semibold">
-          <Money value={totals.get('TWD') ?? 0} />
+          <Money value={totals.active.get('TWD') ?? 0} />
         </div>
-        {[...totals.entries()]
+        {[...totals.active.entries()]
           .filter(([c]) => c !== 'TWD')
           .map(([c, v]) => (
             <div key={c} className="mt-1 text-sm text-slate-600">
               <Money value={v} currency={c} />
             </div>
           ))}
+        {totals.archived.size > 0 && (
+          <p className="mt-1 text-xs text-slate-400">
+            未計入已封存帳戶的餘額：
+            {[...totals.archived.entries()].map(([c, v]) => (
+              <Money key={c} value={v} currency={c} className="mr-2" />
+            ))}
+          </p>
+        )}
         <div className="mt-4 mb-2 flex justify-end">
           <GranularityPicker value={gran} onChange={setGran} />
         </div>
