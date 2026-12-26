@@ -44,11 +44,6 @@ describe('手續費與證交稅', () => {
     expect(transactionTax(700_000, false, true)).toBe(1050);
     expect(transactionTax(700_000, true, true)).toBe(700);
   });
-  it('債券 ETF 停徵期間證交稅為 0，之後恢復 0.1%', () => {
-    expect(transactionTax(700_000, true, false, '00679B', '2026-12-31')).toBe(0);
-    expect(transactionTax(700_000, true, false, '00679B', '2027-01-04')).toBe(700);
-    expect(transactionTax(700_000, true, false, '0050', '2026-10-08')).toBe(700);
-  });
 });
 
 describe('成交價金捨去到元（零股半塊錢）', () => {

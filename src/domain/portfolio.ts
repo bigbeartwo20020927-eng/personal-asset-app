@@ -49,7 +49,7 @@ export function valueAll(positions: Iterable<PositionState>, ctx: MarketContext,
     dayTrade += p.dayTrade;
     if (p.shares <= 0) continue;
     const close = closeFor(ctx, p.symbol, date, lastPrice);
-    const v = valuePosition(p, close, ctx.brokerOf(p.accountId), ctx.isETF(p.symbol), date, perLot);
+    const v = valuePosition(p, close, ctx.brokerOf(p.accountId), ctx.isETF(p.symbol), perLot);
     marketValue += v.marketValue;
     cost += p.cost;
     netUnrealized += v.netUnrealized;

@@ -26,13 +26,9 @@ export function brokerFee(tradeValue: number, shares: number, broker: BrokerFee)
   return Math.max(raw, min);
 }
 
-/** 債券 ETF 證交稅停徵期限 */
-export const BOND_ETF_TAX_FREE_UNTIL = '2026-12-31';
-
-/** 證交稅（賣出時課徵），無條件捨去到整數；ETF 一律 0.1%，股票當沖減半為 0.15%；債券 ETF 停徵期間為 0 */
-export function transactionTax(sellValue: number, isETF: boolean, dayTrade = false, symbol = '', date = ''): number {
+/** 證交稅（賣出時課徵），無條件捨去到整數；ETF 一律 0.1%（債券 ETF 也一樣，不處理停徵），股票當沖減半為 0.15% */
+export function transactionTax(sellValue: number, isETF: boolean, dayTrade = false): number {
   if (sellValue <= 0) return 0;
-  if (isBondETF(symbol) && date && date <= BOND_ETF_TAX_FREE_UNTIL) return 0;
   const rate = isETF ? TAX_ETF : dayTrade ? TAX_DAY_TRADE : TAX_STOCK;
   return Math.floor(sellValue * rate);
 }
@@ -40,9 +36,4 @@ export function transactionTax(sellValue: number, isETF: boolean, dayTrade = fal
 /** 台灣 ETF 代號以 00 開頭 */
 export function looksLikeETF(symbol: string): boolean {
   return symbol.startsWith('00');
-}
-
-/** 債券 ETF：00 開頭、B 結尾，例如 00679B */
-export function isBondETF(symbol: string): boolean {
-  return /^00\d+B$/.test(symbol);
 }

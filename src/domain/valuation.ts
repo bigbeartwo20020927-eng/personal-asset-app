@@ -24,13 +24,13 @@ export interface LotValuation {
   pnl: number;
 }
 
-function sellCosts(value: number, shares: number, broker: BrokerFee, isETF: boolean, symbol: string, date: string) {
-  return { fee: brokerFee(value, shares, broker), tax: transactionTax(value, isETF, false, symbol, date) };
+function sellCosts(value: number, shares: number, broker: BrokerFee, isETF: boolean) {
+  return { fee: brokerFee(value, shares, broker), tax: transactionTax(value, isETF) };
 }
 
-export function valueLot(lot: Lot, close: number, broker: BrokerFee, isETF: boolean, symbol: string, date: string): LotValuation {
+export function valueLot(lot: Lot, close: number, broker: BrokerFee, isETF: boolean): LotValuation {
   const value = tradeValue(lot.shares, close);
-  const c = sellCosts(value, lot.shares, broker, isETF, symbol, date);
+  const c = sellCosts(value, lot.shares, broker, isETF);
   const netValue = value - c.fee - c.tax;
   return { lot, unitCost: lot.shares > 0 ? lot.cost / lot.shares : 0, netValue, pnl: netValue - lot.cost };
 }
@@ -39,7 +39,7 @@ export function valueLot(lot: Lot, close: number, broker: BrokerFee, isETF: bool
  * perLot = true（先進先出）：每一批各自估算賣出手續費與證交稅再加總（各自捨去、零股最低手續費逐批套用），和券商逐筆顯示一致；
  * perLot = false（平均成本法）：整體一次估算。
  */
-export function valuePosition(p: PositionState, close: number | null, broker: BrokerFee, isETF: boolean, date = '', perLot = false): Valuation {
+export function valuePosition(p: PositionState, close: number | null, broker: BrokerFee, isETF: boolean, perLot = false): Valuation {
   let marketValue = close == null ? 0 : tradeValue(p.shares, close);
   let estSellFee = 0;
   let estTax = 0;
@@ -49,13 +49,13 @@ export function valuePosition(p: PositionState, close: number | null, broker: Br
       marketValue = 0;
       for (const lot of p.lots) {
         const value = tradeValue(lot.shares, close);
-        const c = sellCosts(value, lot.shares, broker, isETF, p.symbol, date);
+        const c = sellCosts(value, lot.shares, broker, isETF);
         marketValue += value;
         estSellFee += c.fee;
         estTax += c.tax;
       }
     } else {
-      const c = sellCosts(marketValue, p.shares, broker, isETF, p.symbol, date);
+      const c = sellCosts(marketValue, p.shares, broker, isETF);
       estSellFee = c.fee;
       estTax = c.tax;
     }

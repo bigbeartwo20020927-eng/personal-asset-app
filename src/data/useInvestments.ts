@@ -93,7 +93,7 @@ export function useInvestments() {
       const lastTradePrice = newestFirst.find((x) => x.symbol === p.symbol && (x.kind === 'buy' || x.kind === 'sell'))?.price ?? null;
       const close = latest?.close ?? lastTradePrice;
       // 先進先出：逐筆估算賣出手續費與證交稅（和券商逐筆顯示一致）
-      const valuation = valuePosition(p, close, ctx.brokerOf(p.accountId), ctx.isETF(p.symbol), t, method === 'fifo');
+      const valuation = valuePosition(p, close, ctx.brokerOf(p.accountId), ctx.isETF(p.symbol), method === 'fifo');
       const terminal = p.shares > 0 ? valuation.marketValue - valuation.estSellFee - valuation.estTax : 0;
       rows.push({
         symbol: p.symbol,

@@ -100,14 +100,14 @@ export default function TradeForm({ edit, defaultSymbol, onClose }: { edit?: Tra
     const p = Number(price);
     const broker = brokerOfAccount(account);
     if (kind === 'buy') return { fee: brokerFee(tradeValue(n, p), n, broker), sellFee: 0, tax: 0 };
-    if (kind === 'sell') return { fee: brokerFee(tradeValue(n, p), n, broker), sellFee: 0, tax: transactionTax(tradeValue(n, p), isETF, false, symbol, date) };
+    if (kind === 'sell') return { fee: brokerFee(tradeValue(n, p), n, broker), sellFee: 0, tax: transactionTax(tradeValue(n, p), isETF) };
     const sp = Number(sellPrice);
     return {
       fee: brokerFee(tradeValue(n, p), n, broker),
       sellFee: brokerFee(tradeValue(n, sp), n, broker),
-      tax: transactionTax(tradeValue(n, sp), isETF, true, symbol, date),
+      tax: transactionTax(tradeValue(n, sp), isETF, true),
     };
-  }, [account, shares, price, sellPrice, kind, isETF, symbol, date]);
+  }, [account, shares, price, sellPrice, kind, isETF]);
 
   // 沒有手動改過時自動帶入試算結果
   useEffect(() => {
