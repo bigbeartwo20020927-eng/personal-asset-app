@@ -153,7 +153,7 @@ export default function StockDetail() {
             <tbody>
               {view.rows.flatMap((row) =>
                 row.position.lots.map((lot) => {
-                  const r = valueLot(lot, first.close!, inv.ctx.brokerOf(row.accountId), inv.ctx.isETF(symbol), symbol, inv.today);
+                  const r = valueLot(lot, first.close!, inv.ctx.brokerOf(row.accountId), inv.ctx.isETF(symbol));
                   return (
                     <tr key={`${row.accountId}|${lot.tradeId}`} className="border-b border-slate-100">
                       <td className="py-2">

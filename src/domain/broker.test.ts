@@ -6,7 +6,6 @@ import { trade } from './testUtils';
 /** 使用者實際的 2330 庫存，與永豐 APP 畫面比對（手續費用全額、2026/9/16 除息每股 7 元） */
 const fullFee = { feeDiscount: 1, minFee: 20, minFeeOddLot: 1 };
 const close = 2550;
-const today = '2026-10-10';
 
 function trades2330() {
   return [
@@ -23,7 +22,7 @@ function trades2330() {
 
 describe('和永豐 APP 對齊（先進先出＋含息成本＋逐筆估算）', () => {
   const p = replayPortfolio(trades2330(), { method: 'fifo', dividendReducesCost: true }).get('2330', 'bank');
-  const v = valuePosition(p, close, fullFee, false, today, true);
+  const v = valuePosition(p, close, fullFee, false, true);
 
   it('付出成本 16,804、成本均價 2,400.57', () => {
     expect(p.shares).toBe(7);
@@ -32,7 +31,7 @@ describe('和永豐 APP 對齊（先進先出＋含息成本＋逐筆估算）',
   });
 
   it('逐筆明細：成本單價與現值／損益和永豐一樣', () => {
-    const rows = p.lots.map((l) => valueLot(l, close, fullFee, false, '2330', today));
+    const rows = p.lots.map((l) => valueLot(l, close, fullFee, false));
     expect(rows.map((r) => [Math.round(r.netValue), Math.round(r.pnl)])).toEqual([
       [2540, 159],
       [2540, 159],
@@ -94,7 +93,7 @@ describe('含息成本開關', () => {
     const on = replayPortfolio(trades2330(), { method: 'fifo', dividendReducesCost: true }).get('2330', 'bank');
     const off = replayPortfolio(trades2330(), { method: 'fifo', dividendReducesCost: false }).get('2330', 'bank');
     const total = (pp: typeof on) => {
-      const vv = valuePosition(pp, close, fullFee, false, today, true);
+      const vv = valuePosition(pp, close, fullFee, false, true);
       return vv.netUnrealized + pp.realized + (pp.dividends - pp.dividendsInCost);
     };
     expect(Math.round(total(on))).toBe(Math.round(total(off)));
